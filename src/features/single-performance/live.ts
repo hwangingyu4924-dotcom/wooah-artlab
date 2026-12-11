@@ -324,7 +324,7 @@ export async function updateLiveSettings(formData: FormData) {
     reservationOpen: formText(formData, "reservationOpen") === "on",
   };
   if ([values.ticketPrice, values.maxTickets, values.runtime].some((value) => value !== null && (!Number.isInteger(value) || value < 0))) {
-    redirect("/admin?error=invalid-settings" as never);
+    redirect("/admin?view=settings&error=invalid-settings" as never);
   }
   const eventState = (await sql`
     SELECT e.status FROM events e
@@ -359,8 +359,8 @@ export async function updateLiveSettings(formData: FormData) {
   revalidatePath("/lookup");
   revalidatePath("/complete");
   revalidatePath("/admin");
-  if (requestedReservationOpen && !canOpen) redirect("/admin?error=reservation-not-ready" as never);
-  redirect("/admin?saved=1" as never);
+  if (requestedReservationOpen && !canOpen) redirect("/admin?view=settings&error=reservation-not-ready" as never);
+  redirect("/admin?view=settings&saved=1" as never);
 }
 
 function parseParagraphs(value: string) {
@@ -383,7 +383,7 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
   const runtime = parseOptionalInteger(formText(formData, "runtime"), 1);
   const capacities = [1, 2].map((number) => parseOptionalInteger(formText(formData, `capacity${number}`), 1));
   const invalidNumber = [ticketPrice, maxTickets, runtime, ...capacities].some((value) => value === undefined);
-  if (invalidNumber) redirect("/admin?error=invalid-settings" as never);
+  if (invalidNumber) redirect("/admin?view=settings&error=invalid-settings" as never);
 
   const values = {
     venue: formText(formData, "venue").trim() || null,
@@ -411,12 +411,12 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
     LIMIT 1
   `;
   const draft = rows[0];
-  if (!draft) redirect("/admin?error=draft-not-found" as never);
+  if (!draft) redirect("/admin?view=settings&error=draft-not-found" as never);
   const draftSessions = await sql`
     SELECT id,session_number,capacity,status FROM single_performance_draft_sessions
     WHERE draft_id=${draftId} ORDER BY session_number
   `;
-  if (draftSessions.length !== 2) redirect("/admin?error=session-draft-invalid" as never);
+  if (draftSessions.length !== 2) redirect("/admin?view=settings&error=session-draft-invalid" as never);
 
   const hasPromotionValues = Boolean(
     values.venue && values.ticketPrice !== null && values.maxTickets !== null &&
@@ -471,19 +471,19 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
   revalidatePath("/lookup");
   revalidatePath("/complete");
   revalidatePath("/admin");
-  redirect("/admin?saved=1" as never);
+  redirect("/admin?view=settings&saved=1" as never);
 }
 
 export async function updateLiveSession(formData: FormData) {
   const session = await requireOrganizer();
   const capacity = optionalNumber(formText(formData, "capacity"));
   const status = formText(formData, "status");
-  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) redirect("/admin?error=invalid-session" as never);
-  if (!["OPEN", "CLOSED", "CANCELLED"].includes(status)) redirect("/admin?error=invalid-session" as never);
+  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) redirect("/admin?view=settings&error=invalid-session" as never);
+  if (!["OPEN", "CLOSED", "CANCELLED"].includes(status)) redirect("/admin?view=settings&error=invalid-session" as never);
   const sql = getSql();
   await sql`UPDATE performance_sessions ps SET capacity=${capacity},status=${status} FROM events e WHERE ps.id=${formText(formData, "sessionId")} AND e.id=ps.event_id AND e.organizer_id=${session.organizerId}`;
   revalidatePath("/"); revalidatePath("/reserve"); revalidatePath("/lookup"); revalidatePath("/complete"); revalidatePath("/admin");
-  redirect("/admin?saved=1" as never);
+  redirect("/admin?view=settings&saved=1" as never);
 }
 
 export async function restoreLivePerformance() {

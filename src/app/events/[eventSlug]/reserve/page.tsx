@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PublicHeader } from "@/components/public-header";
 import {
   getEventReservationOptions,
@@ -6,6 +7,7 @@ import {
 } from "@/features/events/queries";
 import { ReservationForm } from "@/features/reservations/components/reservation-form";
 import { WaitlistForm } from "@/features/reservations/components/waitlist-form";
+import { env } from "@/lib/env";
 
 export default async function ReservePage({
   params,
@@ -13,6 +15,7 @@ export default async function ReservePage({
   params: Promise<{ eventSlug: string }>;
 }) {
   const { eventSlug } = await params;
+  if (eventSlug === env.SINGLE_PERFORMANCE_EVENT_SLUG) redirect("/reserve");
   const event = await getPublicEvent(eventSlug);
   const remaining = Number(event.remaining_count);
   const options =

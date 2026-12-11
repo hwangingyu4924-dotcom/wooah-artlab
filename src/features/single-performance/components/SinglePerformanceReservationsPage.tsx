@@ -1,0 +1,25 @@
+import Link from "next/link";
+import type { Route } from "next";
+import { notFound } from "next/navigation";
+import { confirmReservation, organizerCancelReservation } from "@/features/reservations/actions";
+import { requireOrganizer } from "@/lib/auth/session";
+import { getSql } from "@/lib/db/client";
+import { env } from "@/lib/env";
+
+const labels: Record<string, string> = { PENDING_PAYMENT: "입금 대기", CONFIRMED: "예매 확정", CHECKED_IN: "입장 완료", CANCELLED: "취소", WAITLISTED: "대기" };
+
+export async function SinglePerformanceReservationsPage({ defaultStatus = "", title = "예매 관리", sessionNumber = "", searchQuery = "" }: { defaultStatus?: string; title?: string; sessionNumber?: string; searchQuery?: string }) {
+  const organizer = await requireOrganizer();
+  const sql = getSql();
+  const rows = await sql`SELECT e.id,e.title FROM events e WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${organizer.organizerId} LIMIT 1`;
+  if (!rows[0]) notFound();
+  const event = rows[0];
+  const sessions = await sql`SELECT id,session_number,label FROM performance_sessions WHERE event_id=${event.id} ORDER BY session_number`;
+  const requestedStatus = defaultStatus || "";
+  const reservations = await sql`SELECT r.id,r.reserver_name,r.reserver_phone,r.depositor_name,r.quantity,r.total_price,r.status,r.created_at,ps.label session_label FROM reservations r JOIN performance_sessions ps ON ps.id=r.session_id WHERE r.event_id=${event.id} AND (${requestedStatus}='' OR r.status=${requestedStatus}) AND (${sessionNumber}='' OR ps.session_number=${sessionNumber}) AND (${searchQuery}='' OR r.reserver_name ILIKE ${`%${searchQuery}%`} OR r.reserver_phone ILIKE ${`%${searchQuery}%`} OR r.depositor_name ILIKE ${`%${searchQuery}%`}) ORDER BY r.created_at DESC LIMIT 200`;
+  return <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">{title}</h1><p className="mt-2 text-sm text-[#5f5a54]">《{String(event.title)}》</p></div><Link className="ha-button-secondary px-4 py-2 text-sm" href={`/admin/reservations/export?status=${encodeURIComponent(requestedStatus)}` as Route}>CSV 다운로드</Link></div>
+    <form className="mt-6 flex flex-wrap gap-2" action="/admin/reservations"><input className="ha-input min-w-64 flex-1" name="q" defaultValue={searchQuery} placeholder="예매자·연락처·입금자명 검색"/><button className="ha-button-primary px-4 py-2 text-sm">검색</button></form><div className="mt-3 flex flex-wrap gap-2 text-sm"><Link className="border border-[#B8AE9E] px-3 py-2" href={"/admin/reservations" as Route}>전체</Link><Link className="border border-[#B8AE9E] px-3 py-2" href={"/admin/payments" as Route}>입금 대기</Link>{sessions.map((s)=><Link className="border border-[#B8AE9E] px-3 py-2" href={`/admin/reservations?session=${String(s.session_number)}` as Route} key={String(s.id)}>{String(s.label)}</Link>)}</div>
+    <div className="mt-6 overflow-x-auto border-t border-[#B8AE9E]"><table className="min-w-full text-left text-sm"><thead><tr className="border-b border-[#B8AE9E]"><th className="p-3">신청일</th><th className="p-3">회차</th><th className="p-3">예매자·연락처</th><th className="p-3">입금자명</th><th className="p-3">매수</th><th className="p-3">금액</th><th className="p-3">상태</th><th className="p-3">처리</th></tr></thead><tbody>{reservations.map((r)=><tr className="border-b border-[#B8AE9E] align-top" key={String(r.id)}><td className="whitespace-nowrap p-3">{new Date(String(r.created_at)).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</td><td className="p-3">{String(r.session_label)}</td><td className="p-3">{String(r.reserver_name)}<br/><span className="text-[#5F5A54]">{String(r.reserver_phone)}</span></td><td className="p-3">{String(r.depositor_name)}</td><td className="p-3">{Number(r.quantity)}매</td><td className="p-3">{Number(r.total_price).toLocaleString("ko-KR")}원</td><td className="p-3">{labels[String(r.status)] ?? String(r.status)}</td><td className="p-3"><div className="flex gap-2">{r.status === "PENDING_PAYMENT" ? <form action={confirmReservation}><input name="eventId" type="hidden" value={String(event.id)}/><input name="reservationId" type="hidden" value={String(r.id)}/><button className="ha-button-primary px-2 py-1 text-xs">입금 승인</button></form> : null}{["PENDING_PAYMENT","CONFIRMED","WAITLISTED"].includes(String(r.status)) ? <form action={organizerCancelReservation}><input name="eventId" type="hidden" value={String(event.id)}/><input name="reservationId" type="hidden" value={String(r.id)}/><button className="border border-[#D81414] px-2 py-1 text-xs text-[#D81414]">취소</button></form> : null}</div></td></tr>)}</tbody></table>{!reservations.length ? <p className="p-8 text-center text-sm text-[#5F5A54]">조건에 맞는 예매가 없습니다.</p> : null}</div>
+  </main>;
+}

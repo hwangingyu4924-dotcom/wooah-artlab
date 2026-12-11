@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { Route } from "next";
 
 import { BrandLogo } from "@/components/brand-logo";
@@ -18,6 +19,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  redirect("/admin");
   const session = await requireOrganizer();
   const rows =
     await getSql()`SELECT name,organization_name FROM organizers WHERE id=${session.organizerId} LIMIT 1`;

@@ -1,9 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { PublicHeader } from "@/components/public-header";
 import { CopyLinkButton } from "@/features/events/components/copy-link-button";
 import { getPublicEvent } from "@/features/events/queries";
+import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,7 @@ export default async function Page({
   params: Promise<{ eventSlug: string }>;
 }) {
   const { eventSlug } = await params;
+  if (eventSlug === env.SINGLE_PERFORMANCE_EVENT_SLUG) redirect("/");
   const event = await getPublicEvent(eventSlug);
   const remaining = Number(event.remaining_count);
   const cta =

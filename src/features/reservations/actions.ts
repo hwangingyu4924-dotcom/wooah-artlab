@@ -8,6 +8,7 @@ import { z } from "zod";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { requireOrganizer } from "@/lib/auth/session";
 import { getSql } from "@/lib/db/client";
+import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { normalizePhone } from "./phone";
 import { generateQrDataUrl } from "./qr";
@@ -97,6 +98,8 @@ export async function createReservation(
     };
 
   const data = parsed.data;
+  if (data.eventSlug === env.SINGLE_PERFORMANCE_EVENT_SLUG)
+    return { error: "이 공연은 전용 예매 페이지에서만 신청할 수 있습니다." };
   const seatIds = [...new Set(formData.getAll("seatIds").map(String))];
   const sql = getSql();
   const eventRows = await sql`
@@ -236,6 +239,8 @@ export async function createWaitlist(
       error: parsed.error.issues[0]?.message ?? "입력값을 확인해주세요.",
     };
   const data = parsed.data;
+  if (data.eventSlug === env.SINGLE_PERFORMANCE_EVENT_SLUG)
+    return { error: "이 공연은 전용 예매 페이지에서만 신청할 수 있습니다." };
   const sql = getSql();
   const passwordHash = await hashPassword(data.lookupPassword);
   const rows =

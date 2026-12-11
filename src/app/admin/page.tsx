@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Route } from "next";
 import { requireOrganizer } from "@/lib/auth/session";
 import { getSql } from "@/lib/db/client";
 import { env } from "@/lib/env";
@@ -14,7 +15,7 @@ function formatSeoulDateTime(value: unknown) {
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function SinglePerformanceSettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requireOrganizer();
   const query = await searchParams;
   const message = typeof query.error === "string"
@@ -31,7 +32,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     : null;
   const sql = getSql();
   const rows = await sql`
-    SELECT e.id,e.title,s.* FROM events e
+    SELECT e.id,e.title,e.status,e.event_start_at,
+      s.bank_name,s.account_number,s.account_holder,s.ticket_price,s.max_tickets_per_person,
+      s.reservation_open,s.reservation_close_at,s.deposit_deadline_at,s.cancellation_policy,
+      s.venue,s.runtime_minutes,s.inquiry_contact,s.synopsis,s.project_note,s.privacy_retention_period
+    FROM events e
     LEFT JOIN single_performance_settings s ON s.event_id=e.id
     WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG}
       AND e.organizer_id=${session.organizerId} LIMIT 1
@@ -151,4 +156,36 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </form>
     </main>
   );
+}
+
+export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const session = await requireOrganizer();
+  const query = await searchParams;
+  if (query.view === "settings") return <SinglePerformanceSettingsPage searchParams={Promise.resolve(query)} />;
+  const sql = getSql();
+  const eventRows = await sql`
+    SELECT e.id,e.title,e.status,e.event_start_at,s.reservation_open,s.ticket_price,s.max_tickets_per_person
+    FROM events e LEFT JOIN single_performance_settings s ON s.event_id=e.id
+    WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
+    LIMIT 1
+  `;
+  if (!eventRows[0]) {
+    return <main className="mx-auto max-w-4xl px-5 py-12"><h1 className="ha-title text-3xl">운영 대시보드</h1><p className="mt-4 leading-7 text-[#5f5a54]">단일 공연 운영 초안을 찾지 못했습니다. 공연 설정에서 데이터베이스 상태를 확인해주세요.</p><Link className="ha-button-primary mt-6 inline-flex px-4 py-2" href={"/admin/settings" as Route}>공연 설정</Link></main>;
+  }
+  const event = eventRows[0];
+  const [sessions, summary, recent] = await Promise.all([
+    sql`SELECT ps.session_number,ps.label,ps.status,ps.capacity,COALESCE(SUM(r.quantity) FILTER(WHERE r.status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN')),0)::int booked FROM performance_sessions ps LEFT JOIN reservations r ON r.session_id=ps.id WHERE ps.event_id=${event.id} GROUP BY ps.id ORDER BY ps.session_number`,
+    sql`SELECT COUNT(*) FILTER(WHERE status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN'))::int tickets,COUNT(*) FILTER(WHERE status='PENDING_PAYMENT')::int pending,COUNT(*) FILTER(WHERE status='CONFIRMED')::int confirmed,COUNT(*) FILTER(WHERE status='CANCELLED')::int cancelled,COUNT(*) FILTER(WHERE status='CHECKED_IN')::int checked_in,COALESCE(SUM(total_price) FILTER(WHERE status IN ('CONFIRMED','CHECKED_IN')),0)::int revenue FROM reservations WHERE event_id=${event.id}`,
+    sql`SELECT reserver_name,depositor_name,quantity,total_price,status,created_at FROM reservations WHERE event_id=${event.id} ORDER BY created_at DESC LIMIT 8`,
+  ]);
+  const statusLabels: Record<string, string> = { SCHEDULED: "공연 예정", IN_PROGRESS: "공연 진행", COMPLETED: "공연 종료", HIDDEN: "비공개", CANCELLED: "공연 취소" };
+  const notice = typeof query.restored === "string" ? "공연을 예정 상태로 복구했습니다. 예매 오픈은 비활성 상태입니다." : typeof query.saved === "string" ? "설정을 저장했습니다." : null;
+  return <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+    {notice ? <p className="mb-6 border border-[#b8ae9e] bg-[#fbf7f0] p-4 text-sm" role="status">{notice}</p> : null}
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">운영 대시보드</h1><p className="mt-2 text-sm text-[#5f5a54]">《{String(event.title)}》 · {statusLabels[String(event.status)] ?? String(event.status)}</p></div><Link className="ha-button-secondary px-4 py-2 text-sm" href="/">관객 화면</Link></div>
+    <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">{[["전체 예매",summary[0].tickets],["입금 대기",summary[0].pending],["예매 확정",summary[0].confirmed],["취소",summary[0].cancelled],["입장 완료",summary[0].checked_in],["확인 입금액",`${Number(summary[0].revenue).toLocaleString("ko-KR")}원`]].map(([label,value])=><div className="border border-[#b8ae9e] bg-[#fbf7f0] p-4" key={String(label)}><p className="text-xs text-[#5f5a54]">{label}</p><p className="mt-2 text-xl font-bold">{String(value)}</p></div>)}</div>
+    <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="ha-title text-xl">회차별 현황</h2><p className="text-sm text-[#5f5a54]">예매 오픈: {event.reservation_open ? "활성" : "비활성"}</p></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{sessions.map((item)=><div className="border-b border-[#b8ae9e] p-4" key={String(item.session_number)}><p className="font-bold">{String(item.label)} · {String(item.status)}</p><p className="mt-2 text-sm text-[#5f5a54]">점유 {Number(item.booked)}명 / 정원 {item.capacity === null ? "미설정" : Number(item.capacity)}명</p></div>)}</div></section>
+    <section className="mt-8 flex flex-wrap gap-3"><Link className="ha-button-primary px-4 py-2" href={"/admin/reservations" as Route}>예매 관리</Link><Link className="ha-button-secondary px-4 py-2" href={"/admin/payments" as Route}>입금 관리</Link><Link className="ha-button-secondary px-4 py-2" href={"/admin/check-in" as Route}>입장 관리</Link><Link className="ha-button-secondary px-4 py-2" href={"/admin/settings" as Route}>공연 설정</Link></section>
+    <section className="mt-10"><h2 className="ha-title text-xl">최근 예매</h2><div className="mt-3 overflow-x-auto border-t border-[#b8ae9e]"><table className="min-w-full text-left text-sm"><thead><tr className="border-b border-[#b8ae9e]"><th className="p-3">예매자</th><th className="p-3">입금자명</th><th className="p-3">매수</th><th className="p-3">금액</th><th className="p-3">상태</th></tr></thead><tbody>{recent.map((item,index)=><tr className="border-b border-[#b8ae9e]" key={`${String(item.created_at)}-${index}`}><td className="p-3">{String(item.reserver_name)}</td><td className="p-3">{String(item.depositor_name)}</td><td className="p-3">{Number(item.quantity)}매</td><td className="p-3">{Number(item.total_price).toLocaleString("ko-KR")}원</td><td className="p-3">{String(item.status)}</td></tr>)}</tbody></table>{!recent.length ? <p className="p-5 text-sm text-[#5f5a54]">아직 예매 내역이 없습니다.</p> : null}</div></section>
+  </main>;
 }
