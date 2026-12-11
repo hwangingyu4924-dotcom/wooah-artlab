@@ -4,6 +4,7 @@ import { requireOrganizer } from "@/lib/auth/session";
 import { getSql } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { restoreLivePerformance, updateLiveSession, updateLiveSettings, updateSinglePerformanceDraft } from "@/features/single-performance/actions";
+import AdminRefreshButton from "./AdminRefreshButton";
 
 function formatSeoulDateTime(value: unknown) {
   if (!value) return "";
@@ -159,7 +160,65 @@ async function SinglePerformanceSettingsPage({ searchParams }: { searchParams: P
   );
 }
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+type DashboardQuery = Record<string, string | string[] | undefined>;
+
+const dashboardStatusValues = ["all", "valid", "pending", "confirmed", "cancelled"] as const;
+const dashboardSortValues = ["newest", "oldest", "name", "depositor", "quantity-desc", "quantity-asc"] as const;
+type DashboardStatus = typeof dashboardStatusValues[number];
+type DashboardSort = typeof dashboardSortValues[number];
+
+function queryText(query: DashboardQuery, key: string) {
+  return typeof query[key] === "string" ? query[key].trim() : "";
+}
+
+function dashboardStatus(value: string): DashboardStatus {
+  return (dashboardStatusValues as readonly string[]).includes(value) ? value as DashboardStatus : "all";
+}
+
+function dashboardSort(value: string): DashboardSort {
+  return (dashboardSortValues as readonly string[]).includes(value) ? value as DashboardSort : "newest";
+}
+
+function dashboardPage(value: string) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function dashboardSession(value: string, sessionNumbers: number[]) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && sessionNumbers.includes(parsed) ? parsed : null;
+}
+
+function dashboardHref(query: DashboardQuery, changes: Record<string, string | null>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (typeof value === "string" && value) params.set(key, value);
+  }
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
+  params.set("page", "1");
+  const search = params.toString();
+  return search ? `/admin?${search}` : "/admin";
+}
+
+function formatDashboardDate(value: unknown) {
+  if (!value) return "-";
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }).format(new Date(String(value)));
+}
+
+function statusLabel(status: string) {
+  return ({ PENDING_PAYMENT: "입금 대기", CONFIRMED: "예매 확정", CANCELLED: "취소", CHECKED_IN: "입장 완료" } as Record<string, string>)[status] ?? status;
+}
+
+function sessionStatusLabel(status: string) {
+  return ({ OPEN: "예매 가능", CLOSED: "마감", CANCELLED: "취소" } as Record<string, string>)[status] ?? status;
+}
+
+export default async function AdminPage({ searchParams }: { searchParams: Promise<DashboardQuery> }) {
   const session = await requireOrganizer();
   const query = await searchParams;
   if (query.view === "settings") return <SinglePerformanceSettingsPage searchParams={Promise.resolve(query)} />;
@@ -174,19 +233,81 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     return <main className="mx-auto max-w-4xl px-5 py-12"><h1 className="ha-title text-3xl">운영 대시보드</h1><p className="mt-4 leading-7 text-[#5f5a54]">단일 공연 운영 초안을 찾지 못했습니다. 공연 설정에서 데이터베이스 상태를 확인해주세요.</p><Link className="ha-button-primary mt-6 inline-flex px-4 py-2" href={"/admin/settings" as Route}>공연 설정</Link></main>;
   }
   const event = eventRows[0];
-  const [sessions, summary, recent] = await Promise.all([
-    sql`SELECT ps.session_number,ps.label,ps.status,ps.capacity,COALESCE(SUM(r.quantity) FILTER(WHERE r.status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN')),0)::int booked FROM performance_sessions ps LEFT JOIN reservations r ON r.session_id=ps.id WHERE ps.event_id=${event.id} GROUP BY ps.id ORDER BY ps.session_number`,
-    sql`SELECT COUNT(*) FILTER(WHERE status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN'))::int tickets,COUNT(*) FILTER(WHERE status='PENDING_PAYMENT')::int pending,COUNT(*) FILTER(WHERE status='CONFIRMED')::int confirmed,COUNT(*) FILTER(WHERE status='CANCELLED')::int cancelled,COUNT(*) FILTER(WHERE status='CHECKED_IN')::int checked_in,COALESCE(SUM(total_price) FILTER(WHERE status IN ('CONFIRMED','CHECKED_IN')),0)::int revenue FROM reservations WHERE event_id=${event.id}`,
-    sql`SELECT reserver_name,depositor_name,quantity,total_price,status,created_at FROM reservations WHERE event_id=${event.id} ORDER BY created_at DESC LIMIT 8`,
+  const sessionRows = await sql`SELECT ps.id,ps.session_number,ps.label,ps.starts_at,ps.status,ps.capacity,
+    COALESCE(SUM(r.quantity) FILTER(WHERE r.status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN')),0)::int booked
+    FROM performance_sessions ps LEFT JOIN reservations r ON r.session_id=ps.id
+    WHERE ps.event_id=${event.id} GROUP BY ps.id ORDER BY ps.session_number`;
+  const sessionNumbers = sessionRows.map((item) => Number(item.session_number)).filter(Number.isInteger);
+  const search = queryText(query, "q").slice(0, 100);
+  const status = dashboardStatus(queryText(query, "status"));
+  const sort = dashboardSort(queryText(query, "sort"));
+  const sessionNumber = dashboardSession(queryText(query, "session"), sessionNumbers);
+  const requestedPage = dashboardPage(queryText(query, "page"));
+  const pageSize = 20;
+  const searchPattern = search ? `%${search}%` : null;
+  const statusParam = status === "all" ? "" : status === "valid" ? "VALID" : status === "pending" ? "PENDING_PAYMENT" : status === "confirmed" ? "CONFIRMED" : "CANCELLED";
+  const [summaryRows, countRows] = await Promise.all([
+    sql`SELECT
+      COUNT(*)::int total_reservations,
+      COALESCE(SUM(quantity),0)::int total_quantity,
+      COUNT(*) FILTER(WHERE status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN'))::int valid_reservations,
+      COALESCE(SUM(quantity) FILTER(WHERE status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN')),0)::int valid_quantity,
+      COUNT(*) FILTER(WHERE status='PENDING_PAYMENT')::int pending_reservations,
+      COALESCE(SUM(quantity) FILTER(WHERE status='PENDING_PAYMENT'),0)::int pending_quantity,
+      COUNT(*) FILTER(WHERE status IN ('CONFIRMED','CHECKED_IN'))::int confirmed_reservations,
+      COALESCE(SUM(quantity) FILTER(WHERE status IN ('CONFIRMED','CHECKED_IN')),0)::int confirmed_quantity,
+      COUNT(*) FILTER(WHERE status='CANCELLED')::int cancelled_reservations,
+      COALESCE(SUM(quantity) FILTER(WHERE status='CANCELLED'),0)::int cancelled_quantity,
+      COALESCE(SUM(total_price) FILTER(WHERE status IN ('CONFIRMED','CHECKED_IN')),0)::int confirmed_revenue
+      FROM reservations WHERE event_id=${event.id}`,
+    sql`SELECT COUNT(*)::int count FROM reservations r JOIN performance_sessions ps ON ps.id=r.session_id
+      WHERE r.event_id=${event.id}
+        AND (${searchPattern}::text IS NULL OR r.reserver_name ILIKE ${searchPattern} OR r.depositor_name ILIKE ${searchPattern})
+        AND (${sessionNumber}::int IS NULL OR ps.session_number=${sessionNumber})
+        AND (${statusParam}='' OR (${statusParam}='VALID' AND r.status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN')) OR (${statusParam}='CONFIRMED' AND r.status IN ('CONFIRMED','CHECKED_IN')) OR r.status=${statusParam})`,
   ]);
+  const totalResults = Number(countRows[0]?.count ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalResults / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+  const reservations = await sql`SELECT r.id,r.reserver_name,r.depositor_name,r.quantity,r.total_price,r.status,r.created_at,ps.label session_label
+    FROM reservations r JOIN performance_sessions ps ON ps.id=r.session_id
+    WHERE r.event_id=${event.id}
+      AND (${searchPattern}::text IS NULL OR r.reserver_name ILIKE ${searchPattern} OR r.depositor_name ILIKE ${searchPattern})
+      AND (${sessionNumber}::int IS NULL OR ps.session_number=${sessionNumber})
+      AND (${statusParam}='' OR (${statusParam}='VALID' AND r.status IN ('PENDING_PAYMENT','CONFIRMED','CHECKED_IN')) OR (${statusParam}='CONFIRMED' AND r.status IN ('CONFIRMED','CHECKED_IN')) OR r.status=${statusParam})
+    ORDER BY
+      CASE WHEN ${sort}='newest' THEN r.created_at END DESC,
+      CASE WHEN ${sort}='oldest' THEN r.created_at END ASC,
+      CASE WHEN ${sort}='name' THEN r.reserver_name END ASC,
+      CASE WHEN ${sort}='depositor' THEN r.depositor_name END ASC,
+      CASE WHEN ${sort}='quantity-desc' THEN r.quantity END DESC,
+      CASE WHEN ${sort}='quantity-asc' THEN r.quantity END ASC,
+      r.created_at DESC,r.id DESC
+    LIMIT ${pageSize} OFFSET ${offset}`;
+  const summary = summaryRows[0] ?? {};
+  const sessionStatusValues = sessionRows;
   const statusLabels: Record<string, string> = { SCHEDULED: "공연 예정", IN_PROGRESS: "공연 진행", COMPLETED: "공연 종료", HIDDEN: "비공개", CANCELLED: "공연 취소" };
   const notice = typeof query.restored === "string" ? "공연을 예정 상태로 복구했습니다. 예매 오픈은 비활성 상태입니다." : typeof query.saved === "string" ? "설정을 저장했습니다." : null;
   return <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
     {notice ? <p className="mb-6 border border-[#b8ae9e] bg-[#fbf7f0] p-4 text-sm" role="status">{notice}</p> : null}
-    <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">운영 대시보드</h1><p className="mt-2 text-sm text-[#5f5a54]">《{String(event.title)}》 · {statusLabels[String(event.status)] ?? String(event.status)}</p></div><Link className="ha-button-secondary px-4 py-2 text-sm" href="/">관객 화면</Link></div>
-    <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">{[["전체 예매",summary[0].tickets],["입금 대기",summary[0].pending],["예매 확정",summary[0].confirmed],["취소",summary[0].cancelled],["입장 완료",summary[0].checked_in],["확인 입금액",`${Number(summary[0].revenue).toLocaleString("ko-KR")}원`]].map(([label,value])=><div className="border border-[#b8ae9e] bg-[#fbf7f0] p-4" key={String(label)}><p className="text-xs text-[#5f5a54]">{label}</p><p className="mt-2 text-xl font-bold">{String(value)}</p></div>)}</div>
-    <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="ha-title text-xl">회차별 현황</h2><p className="text-sm text-[#5f5a54]">예매 오픈: {event.reservation_open ? "활성" : "비활성"}</p></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{sessions.map((item)=><div className="border-b border-[#b8ae9e] p-4" key={String(item.session_number)}><p className="font-bold">{String(item.label)} · {String(item.status)}</p><p className="mt-2 text-sm text-[#5f5a54]">점유 {Number(item.booked)}명 / 정원 {item.capacity === null ? "미설정" : Number(item.capacity)}명</p></div>)}</div></section>
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">운영 대시보드</h1><p className="mt-2 text-sm text-[#5f5a54]">《{String(event.title)}》 · {statusLabels[String(event.status)] ?? String(event.status)}</p></div><div className="flex gap-2"><AdminRefreshButton /><Link className="ha-button-secondary px-4 py-2 text-sm" href="/">관객 화면</Link></div></div>
+    <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      {[
+        ["전체 예매", `${Number(summary.total_reservations ?? 0)}건 · ${Number(summary.total_quantity ?? 0)}매`, "all"],
+        ["유효 예매", `${Number(summary.valid_reservations ?? 0)}건 · ${Number(summary.valid_quantity ?? 0)}매`, "valid"],
+        ["입금 대기", `${Number(summary.pending_reservations ?? 0)}건 · ${Number(summary.pending_quantity ?? 0)}매`, "pending"],
+        ["예매 확정", `${Number(summary.confirmed_reservations ?? 0)}건 · ${Number(summary.confirmed_quantity ?? 0)}매`, "confirmed"],
+        ["취소", `${Number(summary.cancelled_reservations ?? 0)}건 · ${Number(summary.cancelled_quantity ?? 0)}매`, "cancelled"],
+        ["유효 확정 금액", `${Number(summary.confirmed_revenue ?? 0).toLocaleString("ko-KR")}원`, null],
+      ].map(([label,value,filter]) => <Link className={`border bg-[#fbf7f0] p-4 ${label === "취소" ? "border-[#d81414] text-[#d81414]" : "border-[#b8ae9e]"} ${filter === status ? "ring-2 ring-[#191716]" : ""}`} href={(filter ? dashboardHref(query, { status: String(filter) }) : "#reservation-list") as Route} key={String(label)}><p className="text-xs opacity-70">{label}</p><p className="mt-2 text-lg font-bold">{String(value)}</p></Link>)}
+    </div>
+    <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="ha-title text-xl">회차별 현황</h2><p className="text-sm text-[#5f5a54]">예매 오픈: {event.reservation_open ? "활성" : "비활성"}</p></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{sessionStatusValues.map((item)=><div className="border-b border-[#b8ae9e] p-4" key={String(item.session_number)}><div className="flex items-center justify-between gap-3"><p className="font-bold">{String(item.label)} · {sessionStatusLabel(String(item.status))}</p><p className="text-sm text-[#5f5a54]">{item.capacity === null ? "정원 미설정" : `${Math.max(0, Number(item.capacity) - Number(item.booked))}석 잔여`}</p></div><p className="mt-2 text-sm text-[#5f5a54]">공연 {formatDashboardDate(item.starts_at)} · 점유 {Number(item.booked)}석 / 정원 {item.capacity === null ? "미설정" : `${Number(item.capacity)}석`}</p>{item.capacity !== null ? <><div className="mt-3 h-2 bg-[#e4ddd2]"><div className={`h-2 ${Number(item.booked) > Number(item.capacity) ? "bg-[#d81414]" : "bg-[#191716]"}`} style={{ width: `${Math.min(100, Number(item.capacity) ? Number(item.booked) / Number(item.capacity) * 100 : 0)}%` }} /></div>{Number(item.booked) > Number(item.capacity) ? <p className="mt-2 text-xs font-semibold text-[#d81414]">정원보다 {Number(item.booked) - Number(item.capacity)}석 초과한 예외 상태입니다.</p> : null}</> : null}</div>)}</div></section>
     <section className="mt-8 flex flex-wrap gap-3"><Link className="ha-button-primary px-4 py-2" href={"/admin/reservations" as Route}>예매 관리</Link><Link className="ha-button-secondary px-4 py-2" href={"/admin/payments" as Route}>입금 관리</Link><Link className="ha-button-secondary px-4 py-2" href={"/admin/settings" as Route}>공연 설정</Link></section>
-    <section className="mt-10"><h2 className="ha-title text-xl">최근 예매</h2><div className="mt-3 overflow-x-auto border-t border-[#b8ae9e]"><table className="min-w-full text-left text-sm"><thead><tr className="border-b border-[#b8ae9e]"><th className="p-3">예매자</th><th className="p-3">입금자명</th><th className="p-3">매수</th><th className="p-3">금액</th><th className="p-3">상태</th></tr></thead><tbody>{recent.map((item,index)=><tr className="border-b border-[#b8ae9e]" key={`${String(item.created_at)}-${index}`}><td className="p-3">{String(item.reserver_name)}</td><td className="p-3">{String(item.depositor_name)}</td><td className="p-3">{Number(item.quantity)}매</td><td className="p-3">{Number(item.total_price).toLocaleString("ko-KR")}원</td><td className="p-3">{String(item.status)}</td></tr>)}</tbody></table>{!recent.length ? <p className="p-5 text-sm text-[#5f5a54]">아직 예매 내역이 없습니다.</p> : null}</div></section>
+    <section className="mt-10" id="reservation-list"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="ha-title text-xl">예매 현황</h2><p className="mt-1 text-sm text-[#5f5a54]">검색 결과 {totalResults}건 · {page}/{totalPages}페이지</p></div><Link className="ha-button-primary px-4 py-2 text-sm" href={"/admin/reservations" as Route}>예매 관리</Link></div>
+      <form className="mt-4 grid gap-3 border-y border-[#b8ae9e] py-4 sm:grid-cols-2 lg:grid-cols-5" method="get"><input className="ha-input lg:col-span-2" defaultValue={search} name="q" placeholder="예매자명 또는 입금자명 검색" /><select className="ha-input" defaultValue={status} name="status"><option value="all">전체 상태</option><option value="valid">유효 예매</option><option value="pending">입금 대기</option><option value="confirmed">예매 확정</option><option value="cancelled">취소</option></select><select className="ha-input" defaultValue={sessionNumber ? String(sessionNumber) : "all"} name="session"><option value="all">전체 회차</option>{sessionRows.map((item)=><option key={String(item.session_number)} value={String(item.session_number)}>{String(item.label)}</option>)}</select><select className="ha-input" defaultValue={sort} name="sort"><option value="newest">최신 예매순</option><option value="oldest">오래된 예매순</option><option value="name">예매자 이름순</option><option value="depositor">입금자 이름순</option><option value="quantity-desc">매수 많은 순</option><option value="quantity-asc">매수 적은 순</option></select><div className="flex gap-2 sm:col-span-2 lg:col-span-5"><button className="ha-button-primary px-4 py-2 text-sm" type="submit">조회</button><Link className="ha-button-secondary px-4 py-2 text-sm" href="/admin#reservation-list">필터 초기화</Link></div></form>
+      <div className="mt-3 overflow-x-auto border-t border-[#b8ae9e]"><table className="min-w-[760px] w-full text-left text-sm"><thead><tr className="border-b border-[#b8ae9e]"><th className="p-3">예매자</th><th className="p-3">입금자명</th><th className="p-3">회차</th><th className="p-3">매수</th><th className="p-3">금액</th><th className="p-3">신청 일시</th><th className="p-3">상태</th></tr></thead><tbody>{reservations.map((item)=><tr className={`border-b border-[#b8ae9e] ${String(item.status) === "CANCELLED" ? "text-[#8f877d]" : ""}`} key={String(item.id)}><td className="p-3">{String(item.reserver_name)}</td><td className="p-3">{String(item.depositor_name)}</td><td className="p-3">{String(item.session_label)}</td><td className="p-3">{Number(item.quantity)}매</td><td className="p-3">{Number(item.total_price).toLocaleString("ko-KR")}원</td><td className="whitespace-nowrap p-3">{formatDashboardDate(item.created_at)}</td><td className={`p-3 font-semibold ${String(item.status) === "CANCELLED" ? "text-[#d81414]" : ""}`}>{statusLabel(String(item.status))}</td></tr>)}</tbody></table>{!reservations.length ? <p className="p-5 text-sm text-[#5f5a54]">조건에 맞는 예매 내역이 없습니다.</p> : null}</div>
+      <div className="mt-4 flex items-center justify-between gap-3 text-sm"><span>{totalResults ? `${offset + 1}-${Math.min(offset + pageSize, totalResults)}건 표시` : "0건"}</span><div className="flex gap-2">{page > 1 ? <Link className="ha-button-secondary px-3 py-2" href={dashboardHref(query, { page: String(page - 1) }) as Route}>이전</Link> : <span className="border border-[#b8ae9e] px-3 py-2 text-[#aaa298]">이전</span>}{page < totalPages ? <Link className="ha-button-secondary px-3 py-2" href={dashboardHref(query, { page: String(page + 1) }) as Route}>다음</Link> : <span className="border border-[#b8ae9e] px-3 py-2 text-[#aaa298]">다음</span>}</div></div>
+    </section>
   </main>;
 }
