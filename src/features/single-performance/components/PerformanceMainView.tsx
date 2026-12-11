@@ -79,7 +79,7 @@ export function PerformanceMainView({
             <p className="mt-1 text-base">{sessionsText}</p>
             {performance.venue ? <p className="mt-3 text-sm text-[var(--muted)]">{performance.venue} · {performance.baseTicketPrice?.toLocaleString("ko-KR")}원</p> : null}
           </div>
-          <Link ref={heroBookingRef} className="ha-button-primary mt-7 w-full px-6 text-base" href={reserveHref}>{bookingOpen ? "공연 예매하기" : "예매 안내 보기"}<span aria-hidden="true">→</span></Link>
+          <Link ref={heroBookingRef} className="ha-button-primary mt-7 min-h-[50px] w-full px-6 text-base sm:w-auto sm:min-w-[220px]" href={reserveHref}>{bookingOpen ? "공연 예매하기" : "예매 안내 보기"}<span aria-hidden="true">→</span></Link>
         </div>
       </section>
 
