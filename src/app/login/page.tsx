@@ -15,12 +15,12 @@ export default async function LoginPage({
   if (await getOrganizerSession()) redirect("/admin" as Route);
   const query = await searchParams;
   return (
-    <div className="min-h-screen bg-[#f8f9ff]">
+    <div className="min-h-screen bg-[var(--paper)]">
       <PublicHeader />
       <main className="mx-auto max-w-md px-6 py-12 sm:py-20">
         <p className="ha-kicker text-center">Organizer access</p>
         <h1 className="ha-title mt-2 text-center text-3xl">기획자 로그인</h1>
-        <p className="mt-3 text-center text-sm text-[#60687a]">
+        <p className="mt-3 text-center text-sm text-[var(--muted)]">
           공연과 예매 운영 센터로 돌아오세요.
         </p>
         {query.signup === "disabled" ? (
@@ -35,13 +35,13 @@ export default async function LoginPage({
           </p>
         ) : null}
         <p className="mt-4 text-center text-sm">
-          <Link className="font-bold text-[#420093]" href="/forgot-password">
+          <Link className="font-bold text-[var(--accent)]" href="/forgot-password">
             비밀번호를 잊으셨나요?
           </Link>
         </p>
-        <p className="mt-5 text-center text-sm text-[#60687a]">
+        <p className="mt-5 text-center text-sm text-[var(--muted)]">
           계정이 없나요?{" "}
-          <Link className="font-bold text-[#420093]" href="/signup">
+          <Link className="font-bold text-[var(--accent)]" href="/signup">
             회원가입
           </Link>
         </p>

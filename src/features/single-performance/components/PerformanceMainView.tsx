@@ -3,8 +3,32 @@
 
 import Link from "next/link";
 import type { Route } from "next";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { SinglePerformanceData } from "../types";
+
+const directorHistory = [
+  ["2018", "서울 미래 연극제 참가작", "〈테이레시아스의 눈〉"],
+  ["2018", "서울 프린지페스티벌", "〈구지가 - 구슬기행뎐〉"],
+  ["2017", "제12회 여성연출가전 참가작", "〈테이레시아스의 눈〉"],
+  ["2017", "대학로 미스터리 스릴러전", "〈아름답고 스산한 그의 집필일기〉"],
+  ["2017", "광주", "〈공포연극 6호실〉"],
+  ["2016", "제11회 여성연출가전", "〈소년, 문턱에 서서〉"],
+  ["2016", "낭독극 · 각색 / 연출", "〈비밀의 화원〉"],
+  ["2016", "프로젝트 : 은유하다", "〈구지가 - 구슬환생전〉"],
+  ["2016", "서울 프린지 페스티벌", "〈정의의 사람들〉"],
+  ["2015", "PADAF 참가작", "〈home,sweet home〉"],
+  ["2015", "4가지 프로젝트 : 은유하다", "〈등대를 기다리며〉"],
+  ["2014", "광주 공연", "〈숲 도깨비전.〉"],
+] as const;
+
+// 실제 이미지가 제공되면 파일 경로만 연결한다. 이미지가 없을 때는 영역 자체를 렌더링하지 않는다.
+const directorProfileImage: string | null = "/images/director-seong-hwasook.jpg";
+const workGraphicImage: string | null = null;
+
+function isPublicCopy(value: string) {
+  return value.trim().length > 0 && !/작성\s*예정|미작성/.test(value);
+}
 
 export function PerformanceMainView({
   performance,
@@ -15,219 +39,92 @@ export function PerformanceMainView({
   bookingBasePath?: "/preview" | "";
 }) {
   const [posterFailed, setPosterFailed] = useState(false);
-  const hasCredits = Boolean(performance.credits?.length);
+  const [showMobileBooking, setShowMobileBooking] = useState(false);
+  const heroBookingRef = useRef<HTMLAnchorElement>(null);
   const bookingOpen = performance.reservationOpen !== false;
+  const sessionsText = performance.sessions.map((session) => session.timeLabel).join(" · ");
+  const firstDate = performance.sessions[0]?.dateLabel ?? "공연 일정은 예매 화면에서 확인해주세요";
+  const description = performance.description && isPublicCopy(performance.description) ? performance.description : null;
+  const synopsis = performance.synopsis?.filter(isPublicCopy) ?? [];
+  const projectNote = performance.projectNote?.filter(isPublicCopy) ?? [];
+  const hasWorkCopy = Boolean(description || synopsis.length);
+
+  useEffect(() => {
+    const node = heroBookingRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setShowMobileBooking(!entry.isIntersecting), { threshold: 0.1 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const reserveHref = `${bookingBasePath}/reserve` as Route;
+  const lookupHref = `${bookingBasePath}/lookup` as Route;
 
   return (
     <div className="pb-4">
-      <section
-        aria-labelledby="performance-title"
-        className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:items-start lg:gap-16"
-      >
-        <div className="lg:sticky lg:top-8">
-          <div
-            className="relative overflow-hidden border"
-            style={{
-              borderColor: "var(--spb-border)",
-              backgroundColor: "var(--spb-bg-surface)",
-            }}
-          >
-            {!posterFailed ? (
-              <img
-                alt={performance.posterAlt}
-                className="block h-auto w-full object-contain"
-                onError={() => setPosterFailed(true)}
-                src={performance.posterImageUrl}
-              />
-            ) : (
-              <div className="wooah-poster-fallback min-h-[min(118vw,760px)] p-7 sm:p-10">
-                <span className="block text-xs font-bold tracking-[0.24em]">
-                  PROJECT THEATER WOOAH
-                </span>
-                <div className="mt-auto flex h-full flex-col justify-end">
-                  <p className="text-[clamp(2.8rem,8vw,6rem)] font-black leading-[0.9] tracking-[-0.04em]">
-                    WOOAH
-                    <br />
-                    ART LAB
-                  </p>
-                  <p className="mt-7 border-t border-black/30 pt-3 text-sm font-semibold">
-                    #1 · 쉬운 실험극
-                  </p>
-                </div>
-              </div>
-            )}
+      <section aria-labelledby="performance-title" className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-6">
+          <div className="overflow-hidden border" style={{ borderColor: "var(--spb-border)", backgroundColor: "var(--spb-bg-surface)" }}>
+            {!posterFailed ? <img alt={performance.posterAlt} className="block h-auto w-full object-contain" onError={() => setPosterFailed(true)} src={performance.posterImageUrl} /> : <div className="poster-fallback min-h-[min(118vw,760px)] p-7 text-white sm:p-10"><span className="block text-xs font-bold tracking-[0.24em]">PROJECT THEATER WOOAH</span><p className="mt-32 text-[clamp(2.8rem,8vw,6rem)] font-black leading-[0.9] tracking-[-0.04em]">WOOAH<br/>ART LAB</p><p className="mt-7 border-t border-white/40 pt-3 text-sm font-semibold">#1 · 쉬운 실험극</p></div>}
           </div>
         </div>
-
-        <div className="pt-1 lg:pt-8">
-          <p className="text-xs font-bold tracking-[0.2em] text-[var(--spb-accent)]">
-            WOOAH ART LAB #1
-          </p>
-          <p
-            className="mt-2 text-sm"
-            style={{ color: "var(--spb-text-secondary)" }}
-          >
-            {performance.organizationName}
-          </p>
-          <h1
-            className="mt-6 whitespace-nowrap text-[clamp(2.55rem,12.75vw,5.1rem)] font-black leading-[0.96] tracking-[0.01em] text-[#111111]"
-            id="performance-title"
-          >
-            {performance.title}
-          </h1>
-          <p className="mt-3 text-xl font-semibold leading-8 sm:text-2xl sm:leading-9">
-            1평의 세계
-          </p>
-          <p className="mt-2 text-base font-semibold leading-7 sm:text-lg">
-            쉬운 실험극 · 단 하루의 창작 실험
-          </p>
-          <p
-            className="mt-5 max-w-lg text-base leading-7"
-            style={{ color: "var(--spb-text-secondary)" }}
-          >
-            하나의 규칙, 다양한 이야기.
-          </p>
-
-          <div
-            className="mt-8 border-y py-5"
-            style={{ borderColor: "var(--spb-border)" }}
-          >
-            <p className="text-xs font-semibold tracking-[0.16em] text-[var(--spb-accent)]">
-              PERFORMANCE DATE
-            </p>
-            <p className="mt-2 text-lg font-bold">2026년 12월 20일 일요일</p>
-            <div className="mt-3 flex flex-wrap gap-x-7 gap-y-2 text-sm font-semibold">
-              {performance.sessions.map((session) => (
-                <span key={session.id}>
-                  {session.timeLabel}
-                  <span
-                    className="ml-2 text-xs font-normal"
-                    style={{ color: "var(--spb-text-secondary)" }}
-                  >
-                    {session.sessionNumber}회차
-                  </span>
-                </span>
-              ))}
-            </div>
+        <div className="flex flex-col justify-center lg:col-span-6 lg:py-6">
+          <p className="ha-kicker">WOOAH ART LAB #1</p>
+          <p className="mt-3 text-sm text-[var(--muted)]">{performance.organizationName}</p>
+          <h1 className="mt-5 text-[clamp(2.5rem,8vw,4rem)] font-bold leading-[1.12] tracking-[-0.04em]" id="performance-title">《{performance.title}》</h1>
+          <p className="mt-5 text-xl font-semibold leading-[1.5]">1평의 세계</p>
+          <p className="mt-2 text-lg font-medium leading-[1.5]">하나의 규칙, 다양한 이야기.</p>
+          <div className="mt-7 border-y py-5" style={{ borderColor: "var(--spb-border)" }}>
+            <p className="text-xs font-bold tracking-[0.14em] text-[var(--spb-accent)]">공연 일시</p>
+            <p className="mt-2 text-lg font-bold">{firstDate}</p>
+            <p className="mt-1 text-base">{sessionsText}</p>
+            {performance.venue ? <p className="mt-3 text-sm text-[var(--muted)]">{performance.venue} · {performance.baseTicketPrice?.toLocaleString("ko-KR")}원</p> : null}
           </div>
-
-          <Link
-            className="mt-7 flex min-h-14 items-center justify-center bg-[var(--spb-accent)] px-6 text-base font-bold !text-white transition-opacity hover:opacity-85"
-            href={`${bookingBasePath}/reserve` as Route}
-          >
-            {bookingOpen ? "공연 예매하기" : "예매 준비 중"} <span className="ml-3" aria-hidden="true">→</span>
-          </Link>
+          <Link ref={heroBookingRef} className="ha-button-primary mt-7 min-h-[50px] w-full px-6 text-base sm:w-auto sm:min-w-[220px]" href={reserveHref}>{bookingOpen ? "공연 예매하기" : "예매 안내 보기"}<span aria-hidden="true">→</span></Link>
         </div>
       </section>
 
-      <div className="mt-14 sm:mt-16">
-        <EditorialSection number="01" english="SYNOPSIS" korean="작품 소개">
-          <h3 className="text-[28px] font-bold leading-[1.3] sm:text-[32px]">1평의 세계</h3>
-          <p className="mt-2 text-xl font-semibold leading-[1.45] sm:text-2xl">하나의 규칙, 다양한 이야기.</p>
-          <Paragraphs paragraphs={performance.synopsis} emptyLabel="시놉시스 원고 입력 예정" />
-          <div className="mt-7 flex flex-wrap gap-x-4 gap-y-2 border-t pt-5 text-sm font-semibold sm:text-base" style={{ borderColor: "var(--spb-border)" }}>
-            {["몸", "시선", "거리", "소리", "리듬"].map((keyword) => <span key={keyword}>{keyword}</span>)}
-          </div>
-        </EditorialSection>
-
-        <EditorialSection number="02" english="PROJECT NOTE" korean="기획 의도">
-          <h3 className="text-xl font-semibold leading-[1.45] sm:text-2xl">쉬운 실험극, 단 하루의 창작 실험.</h3>
-          <Paragraphs paragraphs={performance.projectNote} emptyLabel="기획 의도 원고 입력 예정" />
-        </EditorialSection>
-
-        {hasCredits ? (
-          <EditorialSection number="03" english="CREDITS" korean="제작진">
-            <ul className="space-y-2 text-base leading-[1.8]" style={{ color: "var(--spb-text-secondary)" }}>
-              {performance.credits?.map((credit) => <li key={credit}>{credit}</li>)}
-            </ul>
-          </EditorialSection>
-        ) : null}
-
-        <EditorialSection number={hasCredits ? "04" : "03"} english="INFORMATION" korean="공연 안내">
-          <div className="space-y-5">
-            <InfoRow label="공연 날짜" value="2026년 12월 20일 일요일" />
-            <InfoRow label="공연 시간" value={performance.sessions.map((session) => session.timeLabel).join("  ·  ")} />
-            {performance.venue ? <InfoRow label="장소" value={performance.venue} /> : null}
-            {performance.runtimeMinutes ? <InfoRow label="러닝타임" value={`${performance.runtimeMinutes}분`} /> : null}
-          </div>
-          {performance.noticeItems.length ? (
-            <div className="mt-6 border-t pt-5" style={{ borderColor: "var(--spb-border)" }}>
-              <p className="text-base font-semibold">관람 안내</p>
-              <ul className="mt-3 space-y-1.5 text-base leading-[1.8]" style={{ color: "var(--spb-text-secondary)" }}>
-                {performance.noticeItems.map((item) => <li key={item}>— {item}</li>)}
-              </ul>
-            </div>
-          ) : null}
-        </EditorialSection>
-
-        <section className="bg-[var(--spb-accent)] px-6 py-10 text-white sm:px-12 sm:py-12">
-          <p className="text-xs font-bold tracking-[0.2em]">
-            {hasCredits ? "05" : "04"} · BOOKING
-          </p>
-          <div className="mt-7 flex flex-col justify-between gap-7 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="max-w-xl text-3xl font-black leading-[1.05] tracking-[-0.035em] sm:text-5xl sm:leading-[1.05]">
-                {bookingOpen ? "이 실험에 함께해 주세요." : "예매를 준비하고 있습니다."}
-              </h2>
-              <p className="mt-4 text-sm font-semibold leading-6">
-                2026년 12월 20일 일요일 · 15:00 / 18:30
-              </p>
-            </div>
-            <Link className="flex min-h-14 items-center justify-center border border-white/60 px-7 text-sm font-bold !text-white transition-colors hover:bg-white hover:!text-[var(--spb-accent)]" href={`${bookingBasePath}/reserve` as Route}>
-              {bookingOpen ? "공연 예매하기" : "예매 안내 보기"} <span className="ml-3" aria-hidden="true">→</span>
-            </Link>
-          </div>
-        </section>
-      </div>
-
-      <footer className="mt-16 flex flex-col gap-4 border-t pt-6 text-sm sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "var(--spb-border)", color: "var(--spb-text-secondary)" }}>
-        <span className="font-bold text-[var(--spb-text-primary)]">프로젝트 극단 우아</span>
-        <div className="flex flex-wrap gap-5">
-          <Link className="hover:text-[var(--spb-text-primary)]" href={`${bookingBasePath}/lookup` as Route}>예매 조회</Link>
-          {performance.inquiryContact ? <span>{performance.inquiryContact}</span> : <span>공연 문의는 추후 안내됩니다.</span>}
+      {hasWorkCopy ? <section className="wooah-editorial-section wooah-work-section" id="work" aria-labelledby="work-title">
+        <div className="wooah-work-layout">
+          <SectionLabel english="ABOUT THE WORK" title="작품 소개" />
+          <div className="wooah-work-copy"><OptionalImage src={workGraphicImage} alt="작품 그래픽" className="wooah-work-graphic mb-7" /><p className="wooah-lead">쉬운 실험극 · 단 하루의 창작 실험</p>{description ? <p className="wooah-body-copy mt-5">{description}</p> : null}{synopsis.length ? <div className="wooah-body-copy mt-5 space-y-5">{synopsis.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div> : null}</div>
         </div>
-      </footer>
+      </section> : null}
+
+      {projectNote.length ? <section className="wooah-editorial-section wooah-note-section" id="note" aria-labelledby="note-title"><div className="wooah-note-inner"><SectionLabel english="DIRECTOR'S NOTE" title="연출의 말" /><div className="mt-6 max-w-[680px] space-y-4 text-base leading-[1.8]">{projectNote.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div></div></section> : null}
+
+      <section className="wooah-editorial-section wooah-director-section" id="director" aria-labelledby="director-title">
+        <p className="ha-kicker mb-6">DIRECTOR</p><div className={`wooah-director-layout${directorProfileImage ? " has-image" : ""}`}>
+          {directorProfileImage ? <OptionalImage src={directorProfileImage} alt="연출가 성화숙 프로필 사진" className="wooah-director-photo" /> : null}
+          <div className="wooah-director-info"><div className="wooah-director-name-block"><h2 className="wooah-director-name" id="director-title">성화숙</h2><div className="mt-6"><div className="wooah-award"><span>2017</span><p>제12회 여성연출가전<br/>연출상 수상</p></div></div></div>
+          <div className="wooah-director-works"><p className="text-xs font-bold tracking-[0.12em] text-[var(--muted)]">대표작</p><ul className="mt-3 divide-y border-y" style={{ borderColor: "var(--line)" }}><li className="py-3 text-lg font-semibold">〈테이레시아스의 눈〉</li><li className="py-3 text-lg font-semibold">〈소년, 문턱에 서서〉</li><li className="py-3 text-lg font-semibold">〈구지가 - 구슬기행뎐〉</li></ul></div></div>
+          <details className="group wooah-director-history"><summary className="wooah-history-summary"><span>작·연출 전체 이력 보기</span><span className="text-xl transition-transform group-open:rotate-45">＋</span></summary><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><tbody>{directorHistory.map(([year, event, work]) => <tr className="border-t" key={`${year}-${event}-${work}`} style={{ borderColor: "var(--line)" }}><th className="w-20 py-3 align-top font-bold">{year}</th><td className="py-3 text-[var(--muted)]">{event}<br/><span className="font-semibold text-[var(--ink)]">{work}</span></td></tr>)}</tbody></table></div></details>
+        </div>
+      </section>
+
+      <section className="wooah-brand-section" id="wooah" aria-labelledby="wooah-title"><div className="wooah-brand-heading"><p className="ha-kicker">ABOUT WOOAH</p><h2 id="wooah-title">프로젝트<br className="sm:hidden" /> 극단 우아</h2></div><div className="wooah-brand-content"><div className="wooah-brand-words"><div><strong>우아.</strong><span>공연의 품위를 지키다.</span></div><div><strong>우아!</strong><span>보는 이에게 탄성을 이끌어내다.</span></div></div><div className="wooah-brand-copy"><p>극예술 창작과 실험에 도전하고 싶은 이들이 관객과 소통하기 위해 만든 집단입니다.</p><p>공연의 품위를 지키자는 의미에서 ‘우아’, 보는 이에게 탄성을 내지르게 하자는 의미에서 ‘우아’라는 극단명을 정했습니다.</p><p>젊은 창작집단인 만큼 열정과 패기를 내세워 시대를 반영하고 앞서가기 위해 한 걸음 한 걸음 정진하는 극단입니다.</p></div></div></section>
+
+      {performance.credits?.length ? <section className="wooah-editorial-section wooah-compact-section" id="credits" aria-labelledby="credits-title"><SectionLabel english="CREDITS" title="창작진" /><ul className="mt-5 grid max-w-[680px] gap-x-8 gap-y-2 sm:grid-cols-2">{performance.credits.map((credit) => <li key={credit}>{credit}</li>)}</ul></section> : null}
+
+      <section className="wooah-editorial-section wooah-compact-section" id="information" aria-labelledby="information-title"><SectionLabel english="BOOKING GUIDE" title="공연·예매 안내" /><div className="wooah-info-grid mt-6"><div className="wooah-info-column"><InfoRow label="공연 일시" value={<><span>{firstDate}</span><span>{sessionsText}</span></>} />{performance.runtimeMinutes ? <InfoRow label="러닝타임" value={`${performance.runtimeMinutes}분`} /> : null}{performance.baseTicketPrice !== undefined ? <InfoRow className="wooah-info-price" label="관람료" value={`${performance.baseTicketPrice.toLocaleString("ko-KR")}원`} /> : null}</div><div className="wooah-info-column">{performance.venue ? <InfoRow label="공연 장소 및 주소" value={performance.venue} /> : null}<InfoRow label="예매 안내" value="예매 후 입금 확인을 거쳐 확정됩니다." />{performance.inquiryContact ? <InfoRow label="공연 문의" value={performance.inquiryContact} /> : null}</div></div></section>
+
+      <section className="wooah-cta" aria-labelledby="booking-cta-title"><div><p className="ha-kicker text-white/70">WOOAH ART LAB #1</p><h2 id="booking-cta-title">이 실험에 함께해 주세요.</h2><p>{firstDate} · {sessionsText}</p></div><div className="flex flex-wrap gap-3"><Link className="wooah-cta-primary" href={reserveHref}>{bookingOpen ? "공연 예매하기" : "예매 안내 보기"}<span aria-hidden="true">→</span></Link><Link className="wooah-cta-secondary" href={lookupHref}>예매 조회</Link></div></section>
+
+      <footer className="flex flex-col gap-4 border-t py-8 text-sm text-[var(--muted)] sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "var(--line)" }}><span className="font-bold text-[var(--ink)]">프로젝트 극단 우아</span><div className="flex flex-wrap gap-5"><Link href={lookupHref}>예매 조회</Link>{performance.inquiryContact ? <span>{performance.inquiryContact}</span> : null}</div></footer>
+      {showMobileBooking ? <div className="wooah-mobile-booking"><div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold">{firstDate} · {performance.baseTicketPrice?.toLocaleString("ko-KR")}원</span><Link className="ha-button-primary px-5 text-sm" href={reserveHref}>{bookingOpen ? "예매하기" : "안내 보기"}</Link></div></div> : null}<div className="wooah-mobile-booking-spacer" />
     </div>
   );
 }
 
-function EditorialSection({
-  number,
-  english,
-  korean,
-  children,
-}: {
-  number: string;
-  english: string;
-  korean: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="border-t py-12 sm:py-16" style={{ borderColor: "var(--spb-border)" }}>
-      <div className="max-w-[1000px]">
-        <p className="text-xs font-bold tracking-[0.14em] text-[var(--spb-accent)]">{number} / {english}</p>
-        <h2 className="mt-3 text-[28px] font-bold leading-[1.3]">{korean}</h2>
-        <div className="mt-6 max-w-[1000px] text-base leading-[1.8]">{children}</div>
-      </div>
-    </section>
-  );
+function SectionLabel({ english, title }: { english: string; title: string }) {
+  const titleId = ({ "작품 소개": "work-title", "연출의 말": "note-title", 연출가: "director-title", 창작진: "credits-title", "공연·예매 안내": "information-title" } as Record<string, string>)[title] ?? "section-title";
+  return <div><p className="ha-kicker">{english}</p><h2 className="mt-3 text-[28px] font-bold leading-[1.3] sm:text-4xl" id={titleId}>{title}</h2></div>;
 }
 
-function Paragraphs({ paragraphs, emptyLabel }: { paragraphs?: string[]; emptyLabel: string }) {
-  return paragraphs?.length ? (
-    <div className="mt-5 space-y-5 text-base leading-[1.8]" style={{ color: "var(--spb-text-secondary)" }}>
-      {paragraphs.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}
-    </div>
-  ) : (
-    <p className="mt-5 text-base leading-[1.8]" style={{ color: "var(--spb-text-secondary)" }}>{emptyLabel}</p>
-  );
+function OptionalImage({ src, alt, className }: { src: string | null; alt: string; className?: string }) {
+  return src ? <img src={src} alt={alt} className={className} /> : null;
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid grid-cols-[5rem_1fr] gap-4 border-b pb-4 text-sm" style={{ borderColor: "var(--spb-border)" }}>
-      <span style={{ color: "var(--spb-text-secondary)" }}>{label}</span>
-      <span className="font-semibold">{value}</span>
-    </div>
-  );
+function InfoRow({ className = "", label, value }: { className?: string; label: string; value: ReactNode }) {
+  return <div className={`wooah-info-row ${className}`}><span className="wooah-info-label">{label}</span><span className="wooah-info-value">{value}</span></div>;
 }

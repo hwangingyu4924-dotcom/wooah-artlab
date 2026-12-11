@@ -11,16 +11,16 @@ import type {
  * Each performance can override `accent` or full tokens independently.
  */
 export const DEFAULT_EDITORIAL_TOKENS: PerformanceThemeTokens = {
-  bgPage: "#F4EEE3",
-  bgSurface: "#FBF7F0",
-  bgSubtle: "#EDE4D5",
-  textPrimary: "#111111",
-  textSecondary: "#5F5A54",
-  accent: "#D81414",
+  bgPage: "#F4F0E7",
+  bgSurface: "#FBF9F5",
+  bgSubtle: "#EAE5DC",
+  textPrimary: "#171717",
+  textSecondary: "#59554F",
+  accent: "#C51818",
   accentText: "#FFFFFF",
-  border: "#B8AE9E",
-  radiusCard: "0px",
-  radiusControl: "0px",
+  border: "#BDB6AA",
+  radiusCard: "3px",
+  radiusControl: "3px",
 };
 
 export const PERFORMANCE_THEME_PRESETS: PerformanceThemePreset[] = [
