@@ -193,10 +193,17 @@ a {
   letter-spacing: -0.035em;
 }
 
+.wooah-work-layout {
+  display: grid;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5rem);
+  grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.3fr);
+}
+
 .wooah-concept-square {
   display: flex;
   aspect-ratio: 1;
-  max-width: 260px;
+  width: min(100%, 156px);
   flex-direction: column;
   justify-content: space-between;
   border: 1px solid var(--ink);
@@ -234,9 +241,9 @@ a {
 }
 
 .wooah-director-name {
-  font-size: clamp(3.5rem, 10vw, 8rem);
+  font-size: clamp(3rem, 6vw, 4rem);
   font-weight: 800;
-  letter-spacing: -0.09em;
+  letter-spacing: -0.045em;
   line-height: 0.9;
 }
 
@@ -250,9 +257,9 @@ a {
 
 .wooah-award span {
   color: var(--accent);
-  font-size: clamp(4rem, 11vw, 8rem);
+  font-size: clamp(2.75rem, 6vw, 3rem);
   font-weight: 800;
-  letter-spacing: -0.1em;
+  letter-spacing: -0.045em;
   line-height: 0.8;
 }
 
@@ -278,17 +285,17 @@ a {
 
 .wooah-brand-section {
   display: grid;
-  gap: 2.5rem;
+  gap: clamp(1.5rem, 4vw, 2.5rem);
   background: var(--ink);
   color: var(--paper-raised);
-  padding: clamp(2rem, 5vw, 4rem);
+  padding: clamp(2rem, 5vw, 3.5rem);
 }
 
 .wooah-brand-heading h2 {
   margin-top: 0.75rem;
-  font-size: clamp(2.5rem, 7vw, 5.5rem);
+  font-size: clamp(2.35rem, 5vw, 4.5rem);
   font-weight: 800;
-  letter-spacing: -0.07em;
+  letter-spacing: -0.045em;
   line-height: 0.98;
 }
 
@@ -297,7 +304,7 @@ a {
 .wooah-brand-words {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: 720px;
+  width: min(100%, 820px);
   border-block: 1px solid rgba(251, 249, 245, 0.35);
 }
 
@@ -309,15 +316,17 @@ a {
 }
 
 .wooah-brand-words div + div { border-left: 1px solid rgba(251, 249, 245, 0.35); padding-left: 1.25rem; }
-.wooah-brand-words strong { font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -0.08em; line-height: 0.9; }
+.wooah-brand-words strong { font-size: clamp(2.5rem, 6vw, 4.5rem); letter-spacing: -0.045em; line-height: 0.9; }
 .wooah-brand-words div:last-child strong { color: #e9b7b2; }
 .wooah-brand-words span { color: rgba(251, 249, 245, 0.7); font-size: 0.8rem; }
 
 .wooah-brand-copy {
-  max-width: 680px;
+  max-width: 720px;
   color: rgba(251, 249, 245, 0.82);
   font-size: 1rem;
   line-height: 1.8;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .wooah-brand-copy p + p { margin-top: 1rem; }
@@ -340,7 +349,7 @@ a {
   padding: clamp(2rem, 5vw, 4rem);
 }
 
-.wooah-cta h2 { margin-top: 0.6rem; font-size: clamp(2rem, 5vw, 4rem); font-weight: 800; letter-spacing: -0.06em; line-height: 1; }
+.wooah-cta h2 { margin-top: 0.6rem; font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.05; }
 .wooah-cta p:not(.ha-kicker) { margin-top: 1rem; color: rgba(251, 249, 245, 0.72); font-size: 0.9rem; }
 .wooah-cta-primary, .wooah-cta-secondary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 0.5rem; padding-inline: 1.25rem; font-weight: 700; }
 .wooah-cta-primary { background: var(--paper-raised); color: var(--ink); }
@@ -427,7 +436,8 @@ a {
 }
 
 @media (max-width: 767px) {
-  .wooah-concept-square { max-width: 180px; }
+  .wooah-work-layout { grid-template-columns: 1fr; gap: 1.75rem; }
+  .wooah-concept-square { width: 140px; }
   .wooah-brand-words { grid-template-columns: 1fr; }
   .wooah-brand-words div + div { border-left: 0; border-top: 1px solid rgba(251, 249, 245, 0.35); padding-left: 0; }
   .wooah-info-grid { grid-template-columns: 1fr; }
