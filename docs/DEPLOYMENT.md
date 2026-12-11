@@ -80,44 +80,10 @@ npm run admin:create
 
 이메일과 비밀번호를 입력하고, 비밀번호 확인까지 입력한다. 비밀번호는 터미널에 표시되지 않으며 코드·로그·DB에 평문으로 저장되지 않는다. CLI는 중복 이메일을 변경하지 않고 종료한다.
 
-2. 기존 대시보드에서 `WOOAH ART LAB #1` 실제 운영 공연을 생성하거나, 운영자가 확인한 값으로 새 공연을 만든다. 현재 DB 제약상 관람료·계좌·공연장·전체 정원 없이 `events` 운영 행을 만들 수 없으므로, 확정 전에는 초안 테이블만 사용한다.
-3. 다음 SQL의 `<...>` 값을 실제 확정값으로 치환해 실행한다. 예시 값이나 임시 계좌·정원을 운영 DB에 입력하지 않는다.
+2. `/admin`에서 초안의 운영값을 입력하고 저장한다. 미확정 값은 빈 상태로 저장할 수 있으며, 관람료·계좌·공연장·두 회차 정원 등 필수값이 모두 입력되면 실제 `events`, `single_performance_settings`, `performance_sessions`가 한 번만 생성된다. 예매 오픈은 계속 비활성 상태로 유지된다.
+3. 기존 OCC 공연 생성 페이지나 임의 SQL로 별도 공연을 만들지 않는다. 초안 승격은 관리자 Server Action의 트랜잭션으로 처리한다.
 
-```sql
--- 먼저 event id 확인
-SELECT id, slug, organizer_id FROM events WHERE slug = 'wooah-art-lab-1';
-
-INSERT INTO single_performance_settings (
-  event_id, bank_name, account_number, account_holder,
-  ticket_price, max_tickets_per_person, reservation_open,
-  deposit_deadline_at, cancellation_policy, venue, runtime_minutes, inquiry_contact
-)
-VALUES (
-  '<EVENT_UUID>', '<은행명>', '<계좌번호>', '<예금주>',
-  <관람료>, <1인최대매수>, FALSE,
-  NULL, '<확정된 취소 정책>', '<확정된 장소>', <러닝타임>, '<문의 연락처>'
-)
-ON CONFLICT (event_id) DO UPDATE SET
-  bank_name=EXCLUDED.bank_name,
-  account_number=EXCLUDED.account_number,
-  account_holder=EXCLUDED.account_holder,
-  ticket_price=EXCLUDED.ticket_price,
-  max_tickets_per_person=EXCLUDED.max_tickets_per_person,
-  reservation_open=FALSE,
-  deposit_deadline_at=EXCLUDED.deposit_deadline_at,
-  cancellation_policy=EXCLUDED.cancellation_policy,
-  venue=EXCLUDED.venue,
-  runtime_minutes=EXCLUDED.runtime_minutes,
-  inquiry_contact=EXCLUDED.inquiry_contact;
-
-INSERT INTO performance_sessions
-  (event_id, session_number, label, starts_at, cancel_deadline_at, capacity, status)
-VALUES
-  ('<EVENT_UUID>', 1, '1회차 · 2026년 12월 20일 15:00', '2026-12-20 15:00:00+09', NULL, <1회차정원>, 'OPEN'),
-  ('<EVENT_UUID>', 2, '2회차 · 2026년 12월 20일 18:30', '2026-12-20 18:30:00+09', NULL, <2회차정원>, 'OPEN');
-```
-
-설정값은 `/admin`에서 변경할 수 있다. 시놉시스·기획 의도는 빈 줄로 문단을 구분해 입력하고 개인정보 보유 기간도 설정한다. 모든 필수 운영 정보와 두 회차 정원이 확인된 후 `/admin`에서 `reservation_open`을 켠다. 서버도 같은 조건을 매 요청마다 재검증하므로 클라이언트 조작만으로 예매를 열 수 없다.
+설정값은 `/admin`에서 변경할 수 있다. 시놉시스·기획 의도는 빈 줄로 문단을 구분해 입력하고 개인정보 보유 기간도 설정한다. 모든 필수 운영 정보와 두 회차 정원이 확인된 후에만 별도 운영 절차로 `reservation_open`을 활성화한다. 서버도 같은 조건을 매 요청마다 재검증하므로 클라이언트 조작만으로 예매를 열 수 없다.
 
 ## 5. Vercel 배포
 
@@ -139,7 +105,8 @@ VALUES
 - [ ] 1인 최대 매수 입력
 - [ ] 장소·문의 연락처·취소 정책 확정
 - [ ] 입금 기한을 정할 경우에만 입력
-- [ ] `/admin`에서 예매 오픈 전 설정 확인
+- [ ] `/admin`에서 초안 설정 저장 및 실제 운영 데이터 승격 확인
+- [ ] `/preview/*`가 Production에서 차단되고 개발 환경에서만 접근 가능
 - [ ] 정상 예매, 중복 제출, 동시 정원 초과, 취소 후 잔여 정원, 조회 인증을 실제 Neon staging DB에서 테스트
 - [ ] 관리자 승인 후 기존 관리자 예매 화면에서 상태와 명단 확인
 - [ ] 모바일에서 예매·완료·조회 흐름 확인
