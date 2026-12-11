@@ -2,19 +2,23 @@
 
 :root {
   color-scheme: light;
-  --surface: #f8f9ff;
-  --surface-low: #eff3ff;
-  --surface-container: #e6eeff;
-  --surface-high: #dfe9fc;
-  --ink: #121c2a;
-  --muted: #60687a;
-  --primary: #420093;
-  --primary-bright: #712ae2;
-  --primary-soft: #ebddff;
-  --line: #dfe3ec;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --danger: #ba1a1a;
+  --paper: #f4f0e7;
+  --paper-raised: #fbf9f5;
+  --ink: #171717;
+  --muted: #59554f;
+  --accent: #c51818;
+  --line: #bdb6aa;
+  --control-line: #827b70;
+  --success: #176b35;
+  --warning: #8a5700;
+  --danger: #b91c1c;
+  --surface: var(--paper);
+  --surface-low: var(--paper-raised);
+  --surface-container: #ebe5da;
+  --surface-high: #e2dbcf;
+  --primary: var(--ink);
+  --primary-bright: var(--accent);
+  --primary-soft: #f0d5d2;
 }
 
 * {
@@ -29,13 +33,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(
-      circle at 88% 8%,
-      rgba(113, 42, 226, 0.09),
-      transparent 24rem
-    ),
-    linear-gradient(180deg, #fbfbff 0, var(--surface) 36rem);
+  background: var(--paper);
   color: var(--ink);
   font-family:
     Inter,
@@ -65,8 +63,8 @@ a {
 }
 
 ::selection {
-  background: #d3bbff;
-  color: #250059;
+  background: #e9b7b2;
+  color: var(--ink);
 }
 
 .public-shell {
@@ -77,9 +75,8 @@ a {
 
 .ha-card {
   border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 1px 2px rgba(18, 28, 42, 0.04);
+  border-radius: 2px;
+  background: var(--paper-raised);
 }
 
 .ha-panel {
@@ -88,7 +85,7 @@ a {
 }
 
 .ha-kicker {
-  color: var(--primary-bright);
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -106,20 +103,18 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border: 1px solid var(--primary);
-  border-radius: 999px;
-  background: linear-gradient(110deg, var(--primary), var(--primary-bright));
+  min-height: 44px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--ink);
   color: white;
   font-weight: 700;
-  box-shadow: 0 10px 28px rgba(66, 0, 147, 0.18);
-  transition:
-    transform 180ms ease,
-    box-shadow 180ms ease;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .ha-button-primary:hover {
-  box-shadow: 0 14px 34px rgba(66, 0, 147, 0.26);
-  transform: translateY(-2px);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .ha-button-secondary {
@@ -127,18 +122,20 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: white;
+  min-height: 44px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: transparent;
   color: var(--ink);
   font-weight: 650;
 }
 
 .ha-input {
   width: 100%;
-  border: 1px solid #ccc3d6;
-  border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.94);
+  min-height: 46px;
+  border: 1px solid var(--control-line);
+  border-radius: 3px;
+  background: var(--paper-raised);
   padding: 0.8rem 0.9rem;
   color: var(--ink);
   outline: none;
@@ -148,18 +145,18 @@ a {
 }
 
 .ha-input:focus {
-  border-color: var(--primary-bright);
-  box-shadow: 0 0 0 3px rgba(113, 42, 226, 0.12);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.12);
 }
 
 .ha-status {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--surface-container);
   padding: 0.35rem 0.7rem;
-  color: #4a4453;
+  color: var(--muted);
   font-size: 0.75rem;
   font-weight: 750;
 }
@@ -172,9 +169,57 @@ a {
   content: "";
 }
 
+.wooah-page {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: clamp(20px, 4.5vw, 64px);
+}
+
+.wooah-editorial-section {
+  border-top: 1px solid var(--line);
+  padding-block: clamp(56px, 8vw, 112px);
+}
+
+.wooah-body-copy {
+  max-width: 640px;
+  font-size: 17px;
+  line-height: 1.8;
+  color: var(--muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.wooah-reveal {
+  animation: wooah-fade-up 450ms ease both;
+}
+
+.wooah-history-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms ease;
+}
+
+.wooah-history-wrap.is-open {
+  grid-template-rows: 1fr;
+}
+
+.wooah-history-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wooah-mobile-booking {
+  display: none;
+}
+
+@keyframes wooah-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .poster-fallback {
   background:
-    linear-gradient(145deg, rgba(66, 0, 147, 0.92), rgba(39, 49, 64, 0.9)),
+    linear-gradient(145deg, rgba(197, 24, 24, 0.92), rgba(23, 23, 23, 0.94)),
     repeating-linear-gradient(
       120deg,
       transparent 0 18px,
@@ -186,7 +231,7 @@ a {
   background-image: repeating-linear-gradient(
     90deg,
     transparent 0 8.5%,
-    rgba(66, 0, 147, 0.07) 8.55%,
+    rgba(197, 24, 24, 0.07) 8.55%,
     transparent 8.7% 17%
   );
   mask-image: linear-gradient(to bottom, black, transparent);
@@ -210,4 +255,24 @@ a {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+
+  .wooah-reveal { animation: none; }
+  .wooah-history-wrap { transition: none; }
+}
+
+@media (max-width: 767px) {
+  .wooah-mobile-booking {
+    display: block;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: rgba(251, 249, 245, 0.96);
+    box-shadow: 0 -4px 18px rgba(23, 23, 23, 0.08);
+  }
+  .wooah-mobile-booking a { min-height: 44px; }
+  .wooah-mobile-booking-spacer { height: 74px; }
 }
