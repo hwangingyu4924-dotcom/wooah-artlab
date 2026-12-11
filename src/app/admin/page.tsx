@@ -4,6 +4,16 @@ import { getSql } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { updateLiveSession, updateLiveSettings, updateSinglePerformanceDraft } from "@/features/single-performance/actions";
 
+function formatSeoulDateTime(value: unknown) {
+  if (!value) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(new Date(String(value)));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
 export default async function AdminPage() {
   const session = await requireOrganizer();
   const sql = getSql();
@@ -45,8 +55,8 @@ export default async function AdminPage() {
             <label className="text-sm font-semibold">은행명<input className="ha-input mt-1 w-full" defaultValue={draft.bank_name ?? ""} name="bankName" /></label>
             <label className="text-sm font-semibold">계좌번호<input className="ha-input mt-1 w-full" defaultValue={draft.account_number ?? ""} name="accountNumber" /></label>
             <label className="text-sm font-semibold">예금주<input className="ha-input mt-1 w-full" defaultValue={draft.account_holder ?? ""} name="accountHolder" /></label>
-            <label className="text-sm font-semibold">입금 기한<input className="ha-input mt-1 w-full" defaultValue={draft.deposit_deadline_at ? new Date(String(draft.deposit_deadline_at)).toISOString().slice(0, 16) : ""} name="depositDeadline" type="datetime-local" /></label>
-            <label className="text-sm font-semibold">예매 마감<input className="ha-input mt-1 w-full" defaultValue={draft.reservation_close_at ? new Date(String(draft.reservation_close_at)).toISOString().slice(0, 16) : ""} name="reservationClose" type="datetime-local" /></label>
+            <label className="text-sm font-semibold">입금 기한<input className="ha-input mt-1 w-full" defaultValue={formatSeoulDateTime(draft.deposit_deadline_at)} name="depositDeadline" type="datetime-local" /></label>
+            <label className="text-sm font-semibold">예매 마감<input className="ha-input mt-1 w-full" defaultValue={formatSeoulDateTime(draft.reservation_close_at)} name="reservationClose" type="datetime-local" /></label>
             <label className="text-sm font-semibold sm:col-span-2">시놉시스 <span className="font-normal text-[#5f5a54]">(문단 사이 빈 줄)</span><textarea className="ha-input mt-1 min-h-32 w-full" defaultValue={Array.isArray(draft.synopsis) ? draft.synopsis.join("\n\n") : ""} name="synopsis" /></label>
             <label className="text-sm font-semibold sm:col-span-2">기획 의도 <span className="font-normal text-[#5f5a54]">(문단 사이 빈 줄)</span><textarea className="ha-input mt-1 min-h-32 w-full" defaultValue={Array.isArray(draft.project_note) ? draft.project_note.join("\n\n") : ""} name="projectNote" /></label>
             <label className="text-sm font-semibold sm:col-span-2">취소 정책<textarea className="ha-input mt-1 min-h-24 w-full" defaultValue={draft.cancellation_policy ?? ""} name="cancellationPolicy" /></label>
@@ -110,8 +120,8 @@ export default async function AdminPage() {
         <label className="text-sm font-semibold">공연 장소<input className="ha-input mt-1 w-full" defaultValue={event.venue ?? ""} name="venue" /></label>
         <label className="text-sm font-semibold">러닝타임(분)<input className="ha-input mt-1 w-full" defaultValue={event.runtime_minutes ?? ""} min="1" name="runtime" type="number" /></label>
         <label className="text-sm font-semibold">공연 문의<input className="ha-input mt-1 w-full" defaultValue={event.inquiry_contact ?? ""} name="inquiryContact" /></label>
-        <label className="text-sm font-semibold">입금 기한<input className="ha-input mt-1 w-full" defaultValue={event.deposit_deadline_at ? new Date(String(event.deposit_deadline_at)).toISOString().slice(0, 16) : ""} name="depositDeadline" type="datetime-local" /></label>
-        <label className="text-sm font-semibold">예매 마감<input className="ha-input mt-1 w-full" defaultValue={event.reservation_close_at ? new Date(String(event.reservation_close_at)).toISOString().slice(0, 16) : ""} name="reservationClose" type="datetime-local" /></label>
+        <label className="text-sm font-semibold">입금 기한<input className="ha-input mt-1 w-full" defaultValue={formatSeoulDateTime(event.deposit_deadline_at)} name="depositDeadline" type="datetime-local" /></label>
+        <label className="text-sm font-semibold">예매 마감<input className="ha-input mt-1 w-full" defaultValue={formatSeoulDateTime(event.reservation_close_at)} name="reservationClose" type="datetime-local" /></label>
         <label className="text-sm font-semibold sm:col-span-2">시놉시스 <span className="font-normal text-[#60687a]">(문단 사이 빈 줄)</span><textarea className="ha-input mt-1 min-h-32 w-full" defaultValue={Array.isArray(event.synopsis) ? event.synopsis.join("\n\n") : ""} name="synopsis" /></label>
         <label className="text-sm font-semibold sm:col-span-2">기획 의도 <span className="font-normal text-[#60687a]">(문단 사이 빈 줄)</span><textarea className="ha-input mt-1 min-h-32 w-full" defaultValue={Array.isArray(event.project_note) ? event.project_note.join("\n\n") : ""} name="projectNote" /></label>
         <label className="text-sm font-semibold sm:col-span-2">개인정보 보유 기간<input className="ha-input mt-1 w-full" defaultValue={event.privacy_retention_period ?? ""} name="privacyRetentionPeriod" /></label>

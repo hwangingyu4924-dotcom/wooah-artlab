@@ -4,6 +4,8 @@ import { CopyAccountButton } from "@/features/single-performance/components/Copy
 import { LivePerformanceShell } from "@/features/single-performance/components/LivePerformanceShell";
 import { getLivePerformance, getLiveReservationReceipt } from "@/features/single-performance/live";
 
+export const dynamic = "force-dynamic";
+
 export default async function CompletePage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const [{ id }, performance] = await Promise.all([searchParams, getLivePerformance()]);
   const receipt = id ? await getLiveReservationReceipt(id) : null;

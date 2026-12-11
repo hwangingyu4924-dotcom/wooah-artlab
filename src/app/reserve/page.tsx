@@ -1,9 +1,13 @@
 import { LiveBookingFormView } from "@/features/single-performance/components/LiveBookingFormView";
 import { LivePerformanceShell } from "@/features/single-performance/components/LivePerformanceShell";
-import { getLivePerformance } from "@/features/single-performance/live";
+import { getLivePerformanceResult } from "@/features/single-performance/live";
+
+export const dynamic = "force-dynamic";
 
 export default async function ReservePage() {
-  const performance = await getLivePerformance();
-  if (!performance) return <p className="p-8">서비스 설정이 필요합니다.</p>;
+  const result = await getLivePerformanceResult();
+  if (result.status === "error") return <p className="min-h-screen bg-[#F4EEE3] p-8 text-[#111111]">공연 정보를 잠시 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</p>;
+  if (result.status === "not_found") return <p className="min-h-screen bg-[#F4EEE3] p-8 text-[#111111]">공연 예매 서비스가 아직 준비 중입니다.</p>;
+  const performance = result.performance;
   return <LivePerformanceShell title={performance.title}><LiveBookingFormView performance={performance} /></LivePerformanceShell>;
 }

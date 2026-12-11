@@ -84,6 +84,7 @@ export type SinglePerformanceData = {
   accountNumber?: string;
   accountHolder?: string;
   inquiryContact?: string;
+  reservationOpen?: boolean;
   themeOverrides?: Partial<PerformanceThemeTokens>;
   sessions: PerformanceSession[];
   ticketTypes: TicketTypeOption[];

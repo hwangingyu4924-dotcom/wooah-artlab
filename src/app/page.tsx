@@ -2,6 +2,8 @@ import { PerformanceMainView } from "@/features/single-performance/components/Pe
 import { LivePerformanceShell } from "@/features/single-performance/components/LivePerformanceShell";
 import { getLivePerformance } from "@/features/single-performance/live";
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const performance = await getLivePerformance();
   if (!performance) return <SetupRequired />;

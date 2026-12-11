@@ -16,6 +16,7 @@ export function PerformanceMainView({
 }) {
   const [posterFailed, setPosterFailed] = useState(false);
   const hasCredits = Boolean(performance.credits?.length);
+  const bookingOpen = performance.reservationOpen !== false;
 
   return (
     <div className="pb-4">
@@ -114,7 +115,7 @@ export function PerformanceMainView({
             className="mt-7 flex min-h-14 items-center justify-center bg-[var(--spb-accent)] px-6 text-base font-bold !text-white transition-opacity hover:opacity-85"
             href={`${bookingBasePath}/reserve` as Route}
           >
-            공연 예매하기 <span className="ml-3" aria-hidden="true">→</span>
+            {bookingOpen ? "공연 예매하기" : "예매 준비 중"} <span className="ml-3" aria-hidden="true">→</span>
           </Link>
         </div>
       </section>
@@ -166,14 +167,14 @@ export function PerformanceMainView({
           <div className="mt-7 flex flex-col justify-between gap-7 sm:flex-row sm:items-end">
             <div>
               <h2 className="max-w-xl text-3xl font-black leading-[1.05] tracking-[-0.035em] sm:text-5xl sm:leading-[1.05]">
-                이 실험에 함께해 주세요.
+                {bookingOpen ? "이 실험에 함께해 주세요." : "예매를 준비하고 있습니다."}
               </h2>
               <p className="mt-4 text-sm font-semibold leading-6">
                 2026년 12월 20일 일요일 · 15:00 / 18:30
               </p>
             </div>
             <Link className="flex min-h-14 items-center justify-center border border-white/60 px-7 text-sm font-bold !text-white transition-colors hover:bg-white hover:!text-[var(--spb-accent)]" href={`${bookingBasePath}/reserve` as Route}>
-              공연 예매하기 <span className="ml-3" aria-hidden="true">→</span>
+              {bookingOpen ? "공연 예매하기" : "예매 안내 보기"} <span className="ml-3" aria-hidden="true">→</span>
             </Link>
           </div>
         </section>

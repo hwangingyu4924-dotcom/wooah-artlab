@@ -24,11 +24,16 @@ export type LivePerformance = SinglePerformanceData & {
   settingsReady: boolean;
 };
 
+export type LivePerformanceResult =
+  | { status: "ready"; performance: LivePerformance }
+  | { status: "not_found" }
+  | { status: "error" };
+
 function isConfigured(value: unknown) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-export async function getLivePerformance(): Promise<LivePerformance | null> {
+export async function getLivePerformanceResult(): Promise<LivePerformanceResult> {
   try {
     const sql = getSql();
     const eventRows = await sql`
@@ -45,7 +50,7 @@ export async function getLivePerformance(): Promise<LivePerformance | null> {
       LIMIT 1
     `;
     const event = eventRows[0];
-    if (!event) return null;
+    if (!event) return { status: "not_found" };
 
     const sessions = await sql`
       SELECT ps.id,ps.session_number,ps.label,ps.starts_at,ps.cancel_deadline_at,
@@ -73,7 +78,7 @@ export async function getLivePerformance(): Promise<LivePerformance | null> {
       (!event.reservation_close_at || new Date(String(event.reservation_close_at)).getTime() > Date.now()),
     );
 
-    return {
+    return { status: "ready", performance: {
       id: String(event.id),
       eventId: String(event.id),
       slug: String(event.slug),
@@ -118,10 +123,17 @@ export async function getLivePerformance(): Promise<LivePerformance | null> {
       cancellationPolicy: event.cancellation_policy ? String(event.cancellation_policy) : null,
       privacyRetentionPeriod: event.privacy_retention_period ? String(event.privacy_retention_period) : null,
       settingsReady: hasRequiredSettings,
-    };
-  } catch {
-    return null;
+    } };
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("[single-performance] live performance read failed", { code });
+    return { status: "error" };
   }
+}
+
+export async function getLivePerformance(): Promise<LivePerformance | null> {
+  const result = await getLivePerformanceResult();
+  return result.status === "ready" ? result.performance : null;
 }
 
 const bookingSchema = z.object({
@@ -137,6 +149,13 @@ const bookingSchema = z.object({
 
 function formText(formData: FormData, key: string) {
   return String(formData.get(key) ?? "");
+}
+
+function parseSeoulDateTime(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const iso = `${trimmed}:00+09:00`;
+  return Number.isNaN(new Date(iso).getTime()) ? null : iso;
 }
 
 export async function createLiveReservation(
@@ -197,6 +216,9 @@ export async function createLiveReservation(
     return { error: "예매 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요." };
   }
   revalidatePath("/");
+  revalidatePath("/reserve");
+  revalidatePath("/lookup");
+  revalidatePath("/complete");
   redirect(`/complete?id=${encodeURIComponent(reservationId)}` as never);
 }
 
@@ -220,7 +242,11 @@ export async function getLiveReservationReceipt(id: string): Promise<LiveReserva
       accountNumber: String(row.account_number ?? ""), accountHolder: String(row.account_holder ?? ""),
       depositDeadlineAt: row.deposit_deadline_at ? String(row.deposit_deadline_at) : null,
     };
-  } catch { return null; }
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("[single-performance] reservation receipt read failed", { code });
+    return null;
+  }
 }
 
 export async function lookupLiveReservation(_: LiveLookupState, formData: FormData): Promise<LiveLookupState> {
@@ -255,7 +281,14 @@ export async function cancelLiveReservation(_: LiveLookupState, formData: FormDa
   if (!row[0] || !["PENDING_PAYMENT", "CONFIRMED"].includes(lookup.receipt.status)) return { error: "현재 상태에서는 취소할 수 없습니다." };
   if (row[0].cancel_deadline_at && new Date(String(row[0].cancel_deadline_at)).getTime() <= Date.now()) return { error: "취소 마감 시간이 지났습니다." };
   const updated = await getSql()`UPDATE reservations SET status='CANCELLED',cancellation_actor='AUDIENCE',cancelled_at=NOW() WHERE id=${lookup.receipt.id} AND status IN ('PENDING_PAYMENT','CONFIRMED') RETURNING id`;
-  return updated[0] ? { cancelled: true } : { error: "예매를 취소하지 못했습니다." };
+  if (updated[0]) {
+    revalidatePath("/");
+    revalidatePath("/reserve");
+    revalidatePath("/lookup");
+    revalidatePath("/complete");
+    return { cancelled: true };
+  }
+  return { error: "예매를 취소하지 못했습니다." };
 }
 
 function optionalNumber(value: string) {
@@ -274,12 +307,12 @@ export async function updateLiveSettings(formData: FormData) {
     venue: formText(formData, "venue").trim() || null,
     runtime: optionalNumber(formText(formData, "runtime")),
     inquiryContact: formText(formData, "inquiryContact").trim() || null,
-    depositDeadline: formText(formData, "depositDeadline").trim() || null,
+    depositDeadline: parseSeoulDateTime(formText(formData, "depositDeadline")),
     cancellationPolicy: formText(formData, "cancellationPolicy").trim() || null,
     privacyRetentionPeriod: formText(formData, "privacyRetentionPeriod").trim() || null,
     synopsis: formText(formData, "synopsis").split(/\r?\n\s*\r?\n/).map((item) => item.trim()).filter(Boolean),
     projectNote: formText(formData, "projectNote").split(/\r?\n\s*\r?\n/).map((item) => item.trim()).filter(Boolean),
-    reservationClose: formText(formData, "reservationClose").trim() || null,
+    reservationClose: parseSeoulDateTime(formText(formData, "reservationClose")),
     reservationOpen: formText(formData, "reservationOpen") === "on",
   };
   if ([values.ticketPrice, values.maxTickets].some((value) => value !== null && (!Number.isInteger(value) || value < 0))) return;
@@ -290,6 +323,9 @@ export async function updateLiveSettings(formData: FormData) {
     ON CONFLICT(event_id) DO UPDATE SET bank_name=EXCLUDED.bank_name,account_number=EXCLUDED.account_number,account_holder=EXCLUDED.account_holder,ticket_price=EXCLUDED.ticket_price,max_tickets_per_person=EXCLUDED.max_tickets_per_person,reservation_open=EXCLUDED.reservation_open,reservation_close_at=EXCLUDED.reservation_close_at,deposit_deadline_at=EXCLUDED.deposit_deadline_at,cancellation_policy=EXCLUDED.cancellation_policy,venue=EXCLUDED.venue,runtime_minutes=EXCLUDED.runtime_minutes,inquiry_contact=EXCLUDED.inquiry_contact,synopsis=EXCLUDED.synopsis,project_note=EXCLUDED.project_note,privacy_retention_period=EXCLUDED.privacy_retention_period
   `;
   revalidatePath("/");
+  revalidatePath("/reserve");
+  revalidatePath("/lookup");
+  revalidatePath("/complete");
   revalidatePath("/admin");
 }
 
@@ -324,8 +360,8 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
     bankName: formText(formData, "bankName").trim() || null,
     accountNumber: formText(formData, "accountNumber").trim() || null,
     accountHolder: formText(formData, "accountHolder").trim() || null,
-    depositDeadline: formText(formData, "depositDeadline").trim() || null,
-    reservationClose: formText(formData, "reservationClose").trim() || null,
+    depositDeadline: parseSeoulDateTime(formText(formData, "depositDeadline")),
+    reservationClose: parseSeoulDateTime(formText(formData, "reservationClose")),
     cancellationPolicy: formText(formData, "cancellationPolicy").trim() || null,
     privacyRetentionPeriod: formText(formData, "privacyRetentionPeriod").trim() || null,
     synopsis: parseParagraphs(formText(formData, "synopsis")),
@@ -397,6 +433,9 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
     ]);
   }
   revalidatePath("/");
+  revalidatePath("/reserve");
+  revalidatePath("/lookup");
+  revalidatePath("/complete");
   revalidatePath("/admin");
 }
 
@@ -408,5 +447,5 @@ export async function updateLiveSession(formData: FormData) {
   if (!["OPEN", "CLOSED", "CANCELLED"].includes(status)) return;
   const sql = getSql();
   await sql`UPDATE performance_sessions ps SET capacity=${capacity},status=${status} FROM events e WHERE ps.id=${formText(formData, "sessionId")} AND e.id=ps.event_id AND e.organizer_id=${session.organizerId}`;
-  revalidatePath("/"); revalidatePath("/admin");
+  revalidatePath("/"); revalidatePath("/reserve"); revalidatePath("/lookup"); revalidatePath("/complete"); revalidatePath("/admin");
 }
