@@ -26,6 +26,8 @@ async function SinglePerformanceSettingsPage({ searchParams }: { searchParams: P
         "draft-not-found": "공연 초안을 찾을 수 없습니다.",
         "session-draft-invalid": "공연 회차 초안이 올바르지 않습니다.",
         "restore-unavailable": "취소된 공연을 복구할 수 없습니다. 현재 상태를 확인해주세요.",
+        "save-failed": "설정을 저장하지 못했습니다. 잠시 후 다시 시도해주세요. 서버 오류가 반복되면 운영 로그를 확인해주세요.",
+        "event-not-found": "운영 공연을 찾지 못했습니다. 공연 초안과 운영 공연 연결 상태를 확인해주세요.",
       }[query.error] ?? "저장하지 못했습니다. 입력값과 권한을 확인해주세요.")
     : typeof query.restored === "string" ? "공연을 예정 상태로 복구했습니다. 예매 오픈은 비활성 상태입니다."
     : typeof query.saved === "string" ? "설정을 저장했습니다."

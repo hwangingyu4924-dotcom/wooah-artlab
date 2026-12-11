@@ -326,16 +326,25 @@ export async function updateLiveSettings(formData: FormData) {
   if ([values.ticketPrice, values.maxTickets, values.runtime].some((value) => value !== null && (!Number.isInteger(value) || value < 0))) {
     redirect("/admin?view=settings&error=invalid-settings" as never);
   }
-  const eventState = (await sql`
-    SELECT e.status FROM events e
-    WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
-    LIMIT 1
-  `)[0];
-  const sessionStates = await sql`
-    SELECT status,capacity FROM performance_sessions ps
-    JOIN events e ON e.id=ps.event_id
-    WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
-  `;
+  let eventState;
+  let sessionStates;
+  try {
+    eventState = (await sql`
+      SELECT e.status FROM events e
+      WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
+      LIMIT 1
+    `)[0];
+    sessionStates = await sql`
+      SELECT ps.status,ps.capacity
+      FROM performance_sessions ps
+      JOIN events e ON e.id=ps.event_id
+      WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
+    `;
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("[single-performance] settings state read failed", { code });
+    redirect("/admin?view=settings&error=save-failed" as never);
+  }
   const settingsReady = Boolean(
     values.bankName && values.accountNumber && values.accountHolder &&
     values.ticketPrice !== null && values.maxTickets !== null &&
@@ -348,12 +357,20 @@ export async function updateLiveSettings(formData: FormData) {
   );
   const requestedReservationOpen = values.reservationOpen;
   values.reservationOpen = requestedReservationOpen && canOpen;
-  await sql`
-    INSERT INTO single_performance_settings(event_id,bank_name,account_number,account_holder,ticket_price,max_tickets_per_person,reservation_open,reservation_close_at,deposit_deadline_at,cancellation_policy,venue,runtime_minutes,inquiry_contact,synopsis,project_note,privacy_retention_period)
-    SELECT e.id,${values.bankName},${values.accountNumber},${values.accountHolder},${values.ticketPrice},${values.maxTickets},${values.reservationOpen},${values.reservationClose || null},${values.depositDeadline || null},${values.cancellationPolicy},${values.venue},${values.runtime},${values.inquiryContact},${values.synopsis},${values.projectNote},${values.privacyRetentionPeriod}
-    FROM events e WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
-    ON CONFLICT(event_id) DO UPDATE SET bank_name=EXCLUDED.bank_name,account_number=EXCLUDED.account_number,account_holder=EXCLUDED.account_holder,ticket_price=EXCLUDED.ticket_price,max_tickets_per_person=EXCLUDED.max_tickets_per_person,reservation_open=EXCLUDED.reservation_open,reservation_close_at=EXCLUDED.reservation_close_at,deposit_deadline_at=EXCLUDED.deposit_deadline_at,cancellation_policy=EXCLUDED.cancellation_policy,venue=EXCLUDED.venue,runtime_minutes=EXCLUDED.runtime_minutes,inquiry_contact=EXCLUDED.inquiry_contact,synopsis=EXCLUDED.synopsis,project_note=EXCLUDED.project_note,privacy_retention_period=EXCLUDED.privacy_retention_period
-  `;
+  try {
+    const saved = await sql`
+      INSERT INTO single_performance_settings(event_id,bank_name,account_number,account_holder,ticket_price,max_tickets_per_person,reservation_open,reservation_close_at,deposit_deadline_at,cancellation_policy,venue,runtime_minutes,inquiry_contact,synopsis,project_note,privacy_retention_period)
+      SELECT e.id,${values.bankName},${values.accountNumber},${values.accountHolder},${values.ticketPrice},${values.maxTickets},${values.reservationOpen},${values.reservationClose || null},${values.depositDeadline || null},${values.cancellationPolicy},${values.venue},${values.runtime},${values.inquiryContact},${values.synopsis},${values.projectNote},${values.privacyRetentionPeriod}
+      FROM events e WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
+      ON CONFLICT(event_id) DO UPDATE SET bank_name=EXCLUDED.bank_name,account_number=EXCLUDED.account_number,account_holder=EXCLUDED.account_holder,ticket_price=EXCLUDED.ticket_price,max_tickets_per_person=EXCLUDED.max_tickets_per_person,reservation_open=EXCLUDED.reservation_open,reservation_close_at=EXCLUDED.reservation_close_at,deposit_deadline_at=EXCLUDED.deposit_deadline_at,cancellation_policy=EXCLUDED.cancellation_policy,venue=EXCLUDED.venue,runtime_minutes=EXCLUDED.runtime_minutes,inquiry_contact=EXCLUDED.inquiry_contact,synopsis=EXCLUDED.synopsis,project_note=EXCLUDED.project_note,privacy_retention_period=EXCLUDED.privacy_retention_period
+      RETURNING event_id
+    `;
+    if (!saved.length) redirect("/admin?view=settings&error=event-not-found" as never);
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("[single-performance] settings save failed", { code });
+    redirect("/admin?view=settings&error=save-failed" as never);
+  }
   revalidatePath("/");
   revalidatePath("/reserve");
   revalidatePath("/lookup");
