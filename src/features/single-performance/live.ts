@@ -35,6 +35,16 @@ function isConfigured(value: unknown) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function publicCopy(value: unknown) {
+  if (typeof value !== "string") return null;
+  const copy = value.trim();
+  return copy.length > 0 && !/작성\s*예정|미작성/.test(copy) ? copy : null;
+}
+
+function publicCopyArray(value: unknown) {
+  return Array.isArray(value) ? value.map(publicCopy).filter((copy): copy is string => Boolean(copy)) : [];
+}
+
 export async function getLivePerformanceResult(): Promise<LivePerformanceResult> {
   try {
     const sql = getSql();
@@ -82,6 +92,7 @@ export async function getLivePerformanceResult(): Promise<LivePerformanceResult>
       sessions.some((session) => session.status === "OPEN" && session.capacity !== null) &&
       (!event.reservation_close_at || new Date(String(event.reservation_close_at)).getTime() > Date.now()),
     );
+    const cancellationPolicy = publicCopy(event.cancellation_policy);
 
     return { status: "ready", performance: {
       id: String(event.id),
@@ -96,10 +107,10 @@ export async function getLivePerformanceResult(): Promise<LivePerformanceResult>
       runtimeMinutes: event.runtime_minutes ? Number(event.runtime_minutes) : undefined,
       posterImageUrl: String(event.poster_image_url ?? "/poster.png"),
       posterAlt: "WOOAH ART LAB #1 공연 포스터",
-      description: String(event.description ?? ""),
-      synopsis: Array.isArray(event.synopsis) ? event.synopsis.map(String) : [],
-      projectNote: Array.isArray(event.project_note) ? event.project_note.map(String) : [],
-      noticeItems: event.cancellation_policy ? [String(event.cancellation_policy)] : [],
+      description: publicCopy(event.description) ?? "",
+      synopsis: publicCopyArray(event.synopsis),
+      projectNote: publicCopyArray(event.project_note),
+      noticeItems: cancellationPolicy ? [cancellationPolicy] : [],
       reservationType: "FIRST_COME",
       pricingPolicy: "PAID",
       baseTicketPrice: event.ticket_price === null ? undefined : Number(event.ticket_price),
@@ -126,8 +137,8 @@ export async function getLivePerformanceResult(): Promise<LivePerformanceResult>
       reservationOpen,
       reservationCloseAt: event.reservation_close_at ? String(event.reservation_close_at) : null,
       depositDeadlineAt: event.deposit_deadline_at ? String(event.deposit_deadline_at) : null,
-      cancellationPolicy: event.cancellation_policy ? String(event.cancellation_policy) : null,
-      privacyRetentionPeriod: event.privacy_retention_period ? String(event.privacy_retention_period) : null,
+      cancellationPolicy,
+      privacyRetentionPeriod: publicCopy(event.privacy_retention_period),
       settingsReady: hasRequiredSettings,
     } };
   } catch (error) {
