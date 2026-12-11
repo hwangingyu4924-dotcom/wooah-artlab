@@ -23,7 +23,7 @@ const directorHistory = [
 ] as const;
 
 // 실제 이미지가 제공되면 파일 경로만 연결한다. 이미지가 없을 때는 영역 자체를 렌더링하지 않는다.
-const directorProfileImage: string | null = null;
+const directorProfileImage: string | null = "/images/director-seong-hwasook.jpg";
 const workGraphicImage: string | null = null;
 
 function isPublicCopy(value: string) {
@@ -94,10 +94,10 @@ export function PerformanceMainView({
       {projectNote.length ? <section className="wooah-editorial-section wooah-note-section" id="note" aria-labelledby="note-title"><div className="wooah-note-inner"><SectionLabel english="DIRECTOR'S NOTE" title="연출의 말" /><div className="mt-6 max-w-[680px] space-y-4 text-base leading-[1.8]">{projectNote.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div></div></section> : null}
 
       <section className="wooah-editorial-section wooah-director-section" id="director" aria-labelledby="director-title">
-        <div className={`wooah-director-layout${directorProfileImage ? " has-image" : ""}`}>
-          {directorProfileImage ? <OptionalImage src={directorProfileImage} alt="성화숙 연출가 프로필" className="wooah-director-photo" /> : null}
-          <div className="wooah-director-name-block"><p className="ha-kicker">DIRECTOR</p><h2 className="wooah-director-name mt-3" id="director-title">성화숙</h2><div className="mt-6"><div className="wooah-award"><span>2017</span><p>제12회 여성연출가전<br/>연출상 수상</p></div></div></div>
-          <div className="wooah-director-works"><p className="text-xs font-bold tracking-[0.12em] text-[var(--muted)]">대표작</p><ul className="mt-3 divide-y border-y" style={{ borderColor: "var(--line)" }}><li className="py-3 text-lg font-semibold">〈테이레시아스의 눈〉</li><li className="py-3 text-lg font-semibold">〈소년, 문턱에 서서〉</li><li className="py-3 text-lg font-semibold">〈구지가 - 구슬기행뎐〉</li></ul></div>
+        <p className="ha-kicker mb-6">DIRECTOR</p><div className={`wooah-director-layout${directorProfileImage ? " has-image" : ""}`}>
+          {directorProfileImage ? <OptionalImage src={directorProfileImage} alt="연출가 성화숙 프로필 사진" className="wooah-director-photo" /> : null}
+          <div className="wooah-director-info"><div className="wooah-director-name-block"><h2 className="wooah-director-name" id="director-title">성화숙</h2><div className="mt-6"><div className="wooah-award"><span>2017</span><p>제12회 여성연출가전<br/>연출상 수상</p></div></div></div>
+          <div className="wooah-director-works"><p className="text-xs font-bold tracking-[0.12em] text-[var(--muted)]">대표작</p><ul className="mt-3 divide-y border-y" style={{ borderColor: "var(--line)" }}><li className="py-3 text-lg font-semibold">〈테이레시아스의 눈〉</li><li className="py-3 text-lg font-semibold">〈소년, 문턱에 서서〉</li><li className="py-3 text-lg font-semibold">〈구지가 - 구슬기행뎐〉</li></ul></div></div>
           <details className="group wooah-director-history"><summary className="wooah-history-summary"><span>작·연출 전체 이력 보기</span><span className="text-xl transition-transform group-open:rotate-45">＋</span></summary><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><tbody>{directorHistory.map(([year, event, work]) => <tr className="border-t" key={`${year}-${event}-${work}`} style={{ borderColor: "var(--line)" }}><th className="w-20 py-3 align-top font-bold">{year}</th><td className="py-3 text-[var(--muted)]">{event}<br/><span className="font-semibold text-[var(--ink)]">{work}</span></td></tr>)}</tbody></table></div></details>
         </div>
       </section>

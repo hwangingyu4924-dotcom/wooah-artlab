@@ -231,19 +231,34 @@ a {
 .wooah-director-layout {
   display: grid;
   align-items: start;
-  gap: clamp(2rem, 5vw, 4rem);
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 2.5rem;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .wooah-director-layout.has-image {
-  grid-template-columns: minmax(0, 0.28fr) minmax(0, 0.32fr) minmax(0, 0.4fr);
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 2.5rem;
+}
+
+.wooah-director-info {
+  display: grid;
+  align-content: start;
+  gap: 2.5rem;
+  min-width: 0;
+}
+
+.wooah-director-layout:not(.has-image) .wooah-director-info {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: clamp(2rem, 5vw, 4rem);
 }
 
 .wooah-director-photo {
   aspect-ratio: 3 / 4;
   width: 100%;
-  max-width: 300px;
+  max-width: 360px;
+  height: auto;
   object-fit: cover;
+  object-position: center top;
 }
 
 .wooah-director-history { grid-column: 1 / -1; }
@@ -487,7 +502,14 @@ a {
   .wooah-director-layout,
   .wooah-director-layout.has-image,
   .wooah-brand-content { grid-template-columns: 1fr; gap: 1.75rem; }
-  .wooah-director-photo { width: min(100%, 220px); }
+  .wooah-director-layout.has-image {
+    grid-template-columns: minmax(120px, 140px) minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .wooah-director-layout.has-image .wooah-director-info { display: contents; }
+  .wooah-director-layout.has-image .wooah-director-works { grid-column: 1 / -1; }
+  .wooah-director-photo { width: min(100%, 140px); }
+  .wooah-director-layout:not(.has-image) .wooah-director-info { grid-template-columns: 1fr; gap: 1.75rem; }
   .wooah-brand-words { grid-template-columns: 1fr; }
   .wooah-brand-words div + div { border-left: 0; border-top: 1px solid rgba(251, 249, 245, 0.35); padding-left: 0; }
   .wooah-info-grid { grid-template-columns: 1fr; }
@@ -507,4 +529,9 @@ a {
   }
   .wooah-mobile-booking a { min-height: 44px; }
   .wooah-mobile-booking-spacer { height: 74px; }
+}
+
+@media (max-width: 379px) {
+  .wooah-director-layout.has-image { grid-template-columns: 1fr; }
+  .wooah-director-layout.has-image .wooah-director-works { margin-top: 0.5rem; }
 }
