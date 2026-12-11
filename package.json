@@ -23,6 +23,7 @@
     "@neondatabase/serverless": "latest",
     "@vercel/blob": "^2.6.1",
     "@yudiel/react-qr-scanner": "latest",
+    "exceljs": "^4.4.0",
     "next": "latest",
     "qrcode": "^1.5.4",
     "react": "latest",
