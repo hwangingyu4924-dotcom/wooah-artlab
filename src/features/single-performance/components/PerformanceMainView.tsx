@@ -21,6 +21,10 @@ const directorHistory = [
   ["2014", "광주 공연", "〈숲 도깨비전.〉"],
 ] as const;
 
+// 실제 이미지가 제공되면 파일 경로만 연결한다. 이미지가 없을 때는 영역 자체를 렌더링하지 않는다.
+const directorProfileImage: string | null = null;
+const workGraphicImage: string | null = null;
+
 function isPublicCopy(value: string) {
   return value.trim().length > 0 && !/작성\s*예정|미작성/.test(value);
 }
@@ -43,11 +47,6 @@ export function PerformanceMainView({
   const synopsis = performance.synopsis?.filter(isPublicCopy) ?? [];
   const projectNote = performance.projectNote?.filter(isPublicCopy) ?? [];
   const hasWorkCopy = Boolean(description || synopsis.length);
-  const hasCredits = Boolean(performance.credits?.length);
-  const directorNumber = projectNote.length ? 3 : 2;
-  const brandNumber = directorNumber + 1;
-  const creditsNumber = brandNumber + (hasCredits ? 1 : 0);
-  const informationNumber = creditsNumber + (hasCredits ? 1 : 0);
 
   useEffect(() => {
     const node = heroBookingRef.current;
@@ -86,26 +85,27 @@ export function PerformanceMainView({
 
       {hasWorkCopy ? <section className="wooah-editorial-section wooah-work-section" id="work" aria-labelledby="work-title">
         <div className="wooah-work-layout">
-          <div><SectionLabel number="01" english="ABOUT THE WORK" title="작품 소개" /><div className="wooah-concept-square mt-6" aria-label="1평의 세계를 상징하는 정사각형 그래픽"><span>1평</span><small>ONE ROOM<br/>ONE RULE</small></div></div>
+          <div><SectionLabel english="ABOUT THE WORK" title="작품 소개" /><OptionalImage src={workGraphicImage} alt="작품 그래픽" className="wooah-work-graphic mt-6" /></div>
           <div><p className="wooah-lead">쉬운 실험극 · 단 하루의 창작 실험</p>{description ? <p className="wooah-body-copy mt-5">{description}</p> : null}{synopsis.length ? <div className="wooah-body-copy mt-5 space-y-4">{synopsis.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div> : null}</div>
         </div>
       </section> : null}
 
-      {projectNote.length ? <section className="wooah-editorial-section wooah-note-section" id="note" aria-labelledby="note-title"><div className="wooah-note-inner"><SectionLabel number="02" english="DIRECTOR'S NOTE" title="연출의 말" /><div className="mt-6 max-w-[680px] space-y-4 text-base leading-[1.8]">{projectNote.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div></div></section> : null}
+      {projectNote.length ? <section className="wooah-editorial-section wooah-note-section" id="note" aria-labelledby="note-title"><div className="wooah-note-inner"><SectionLabel english="DIRECTOR'S NOTE" title="연출의 말" /><div className="mt-6 max-w-[680px] space-y-4 text-base leading-[1.8]">{projectNote.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div></div></section> : null}
 
       <section className="wooah-editorial-section wooah-director-section" id="director" aria-labelledby="director-title">
-        <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-14">
-          <div className="lg:col-span-5"><SectionLabel number={String(directorNumber)} english="DIRECTOR" title="연출가" /><h3 className="wooah-director-name mt-6">성화숙</h3><div className="mt-6"><div className="wooah-award"><span>2017</span><p>제12회 여성연출가전<br/>연출상 수상</p></div></div></div>
-          <div className="lg:col-span-7 lg:pt-14"><p className="text-xs font-bold tracking-[0.12em] text-[var(--muted)]">대표작</p><ul className="mt-3 divide-y border-y" style={{ borderColor: "var(--line)" }}><li className="py-3 text-lg font-semibold">〈테이레시아스의 눈〉</li><li className="py-3 text-lg font-semibold">〈소년, 문턱에 서서〉</li><li className="py-3 text-lg font-semibold">〈구지가 - 구슬기행뎐〉</li></ul></div>
-          <details className="group lg:col-span-12"><summary className="wooah-history-summary"><span>작·연출 전체 이력 보기</span><span className="text-xl transition-transform group-open:rotate-45">＋</span></summary><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><tbody>{directorHistory.map(([year, event, work]) => <tr className="border-t" key={`${year}-${event}-${work}`} style={{ borderColor: "var(--line)" }}><th className="w-20 py-3 align-top font-bold">{year}</th><td className="py-3 text-[var(--muted)]">{event}<br/><span className="font-semibold text-[var(--ink)]">{work}</span></td></tr>)}</tbody></table></div></details>
+        <div className={`wooah-director-layout${directorProfileImage ? " has-image" : ""}`}>
+          {directorProfileImage ? <OptionalImage src={directorProfileImage} alt="성화숙 연출가 프로필" className="wooah-director-photo" /> : null}
+          <div className="wooah-director-name-block"><p className="ha-kicker">DIRECTOR</p><h2 className="wooah-director-name mt-3" id="director-title">성화숙</h2><div className="mt-6"><div className="wooah-award"><span>2017</span><p>제12회 여성연출가전<br/>연출상 수상</p></div></div></div>
+          <div className="wooah-director-works"><p className="text-xs font-bold tracking-[0.12em] text-[var(--muted)]">대표작</p><ul className="mt-3 divide-y border-y" style={{ borderColor: "var(--line)" }}><li className="py-3 text-lg font-semibold">〈테이레시아스의 눈〉</li><li className="py-3 text-lg font-semibold">〈소년, 문턱에 서서〉</li><li className="py-3 text-lg font-semibold">〈구지가 - 구슬기행뎐〉</li></ul></div>
+          <details className="group wooah-director-history"><summary className="wooah-history-summary"><span>작·연출 전체 이력 보기</span><span className="text-xl transition-transform group-open:rotate-45">＋</span></summary><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><tbody>{directorHistory.map(([year, event, work]) => <tr className="border-t" key={`${year}-${event}-${work}`} style={{ borderColor: "var(--line)" }}><th className="w-20 py-3 align-top font-bold">{year}</th><td className="py-3 text-[var(--muted)]">{event}<br/><span className="font-semibold text-[var(--ink)]">{work}</span></td></tr>)}</tbody></table></div></details>
         </div>
       </section>
 
-      <section className="wooah-brand-section" id="wooah" aria-labelledby="wooah-title"><div className="wooah-brand-heading"><p className="ha-kicker">{String(brandNumber).padStart(2, "0")} / ABOUT WOOAH</p><h2 id="wooah-title">프로젝트<br className="sm:hidden" /> 극단 우아</h2></div><div className="wooah-brand-words"><div><strong>우아.</strong><span>공연의 품위를 지키다.</span></div><div><strong>우아!</strong><span>보는 이에게 탄성을 이끌어내다.</span></div></div><div className="wooah-brand-copy"><p>극예술 창작과 실험에 도전하고 싶은 이들이 관객과 소통하기 위해 만든 집단입니다.</p><p>공연의 품위를 지키자는 의미에서 ‘우아’, 보는 이에게 탄성을 내지르게 하자는 의미에서 ‘우아’라는 극단명을 정했습니다.</p><p>젊은 창작집단인 만큼 열정과 패기를 내세워 시대를 반영하고 앞서가기 위해 한 걸음 한 걸음 정진하는 극단입니다.</p></div></section>
+      <section className="wooah-brand-section" id="wooah" aria-labelledby="wooah-title"><div className="wooah-brand-heading"><p className="ha-kicker">ABOUT WOOAH</p><h2 id="wooah-title">프로젝트<br className="sm:hidden" /> 극단 우아</h2></div><div className="wooah-brand-content"><div className="wooah-brand-words"><div><strong>우아.</strong><span>공연의 품위를 지키다.</span></div><div><strong>우아!</strong><span>보는 이에게 탄성을 이끌어내다.</span></div></div><div className="wooah-brand-copy"><p>극예술 창작과 실험에 도전하고 싶은 이들이 관객과 소통하기 위해 만든 집단입니다.</p><p>공연의 품위를 지키자는 의미에서 ‘우아’, 보는 이에게 탄성을 내지르게 하자는 의미에서 ‘우아’라는 극단명을 정했습니다.</p><p>젊은 창작집단인 만큼 열정과 패기를 내세워 시대를 반영하고 앞서가기 위해 한 걸음 한 걸음 정진하는 극단입니다.</p></div></div></section>
 
-      {performance.credits?.length ? <section className="wooah-editorial-section wooah-compact-section" id="credits" aria-labelledby="credits-title"><SectionLabel number={String(creditsNumber).padStart(2, "0")} english="CREDITS" title="창작진" /><ul className="mt-5 grid max-w-[680px] gap-x-8 gap-y-2 sm:grid-cols-2">{performance.credits.map((credit) => <li key={credit}>{credit}</li>)}</ul></section> : null}
+      {performance.credits?.length ? <section className="wooah-editorial-section wooah-compact-section" id="credits" aria-labelledby="credits-title"><SectionLabel english="CREDITS" title="창작진" /><ul className="mt-5 grid max-w-[680px] gap-x-8 gap-y-2 sm:grid-cols-2">{performance.credits.map((credit) => <li key={credit}>{credit}</li>)}</ul></section> : null}
 
-      <section className="wooah-editorial-section wooah-compact-section" id="information" aria-labelledby="information-title"><SectionLabel number={String(informationNumber).padStart(2, "0")} english="BOOKING GUIDE" title="공연·예매 안내" /><div className="wooah-info-grid mt-6"><InfoRow label="공연 일시" value={`${firstDate} · ${sessionsText}`} />{performance.venue ? <InfoRow label="장소" value={performance.venue} /> : null}{performance.runtimeMinutes ? <InfoRow label="러닝타임" value={`${performance.runtimeMinutes}분`} /> : null}{performance.baseTicketPrice !== undefined ? <InfoRow label="관람료" value={`${performance.baseTicketPrice.toLocaleString("ko-KR")}원`} /> : null}<InfoRow label="예매" value="예매 후 입금 확인을 거쳐 확정됩니다." />{performance.inquiryContact ? <InfoRow label="문의" value={performance.inquiryContact} /> : null}</div></section>
+      <section className="wooah-editorial-section wooah-compact-section" id="information" aria-labelledby="information-title"><SectionLabel english="BOOKING GUIDE" title="공연·예매 안내" /><div className="wooah-info-grid mt-6"><InfoRow label="공연 일시" value={`${firstDate} · ${sessionsText}`} />{performance.venue ? <InfoRow label="장소" value={performance.venue} /> : null}{performance.runtimeMinutes ? <InfoRow label="러닝타임" value={`${performance.runtimeMinutes}분`} /> : null}{performance.baseTicketPrice !== undefined ? <InfoRow label="관람료" value={`${performance.baseTicketPrice.toLocaleString("ko-KR")}원`} /> : null}<InfoRow label="예매" value="예매 후 입금 확인을 거쳐 확정됩니다." />{performance.inquiryContact ? <InfoRow label="문의" value={performance.inquiryContact} /> : null}</div></section>
 
       <section className="wooah-cta" aria-labelledby="booking-cta-title"><div><p className="ha-kicker text-white/70">WOOAH ART LAB #1</p><h2 id="booking-cta-title">이 실험에 함께해 주세요.</h2><p>{firstDate} · {sessionsText}</p></div><div className="flex flex-wrap gap-3"><Link className="wooah-cta-primary" href={reserveHref}>{bookingOpen ? "공연 예매하기" : "예매 안내 보기"}<span aria-hidden="true">→</span></Link><Link className="wooah-cta-secondary" href={lookupHref}>예매 조회</Link></div></section>
 
@@ -115,9 +115,13 @@ export function PerformanceMainView({
   );
 }
 
-function SectionLabel({ number, english, title }: { number: string; english: string; title: string }) {
+function SectionLabel({ english, title }: { english: string; title: string }) {
   const titleId = ({ "작품 소개": "work-title", "연출의 말": "note-title", 연출가: "director-title", 창작진: "credits-title", "공연·예매 안내": "information-title" } as Record<string, string>)[title] ?? "section-title";
-  return <div><p className="ha-kicker">{number} / {english}</p><h2 className="mt-3 text-[28px] font-bold leading-[1.3] sm:text-4xl" id={titleId}>{title}</h2></div>;
+  return <div><p className="ha-kicker">{english}</p><h2 className="mt-3 text-[28px] font-bold leading-[1.3] sm:text-4xl" id={titleId}>{title}</h2></div>;
+}
+
+function OptionalImage({ src, alt, className }: { src: string | null; alt: string; className?: string }) {
+  return src ? <img src={src} alt={alt} className={className} /> : null;
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
