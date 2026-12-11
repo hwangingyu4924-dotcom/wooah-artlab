@@ -51,6 +51,7 @@ export function OrganizerReservationAction({
   const [restoreResult, restoreAction, restorePending] = useActionState(organizerRestoreReservation, initialState);
   const pending = cancelPending || restorePending;
 
+  /* eslint-disable react-hooks/set-state-in-effect -- synchronize the completed server action with the modal and toast UI. */
   useEffect(() => {
     const result = submittedMode === "restore" ? restoreResult : submittedMode === "cancel" ? cancelResult : null;
     if (!submittedMode || !result || result === baselineResult.current) return;
@@ -67,6 +68,7 @@ export function OrganizerReservationAction({
       setModalError(result.error);
     }
   }, [cancelResult, restoreResult, submittedMode, router]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!toast) return;
