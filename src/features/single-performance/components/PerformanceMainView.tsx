@@ -4,6 +4,7 @@
 import Link from "next/link";
 import type { Route } from "next";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { SinglePerformanceData } from "../types";
 
 const directorHistory = [
@@ -85,8 +86,8 @@ export function PerformanceMainView({
 
       {hasWorkCopy ? <section className="wooah-editorial-section wooah-work-section" id="work" aria-labelledby="work-title">
         <div className="wooah-work-layout">
-          <div><SectionLabel english="ABOUT THE WORK" title="작품 소개" /><OptionalImage src={workGraphicImage} alt="작품 그래픽" className="wooah-work-graphic mt-6" /></div>
-          <div><p className="wooah-lead">쉬운 실험극 · 단 하루의 창작 실험</p>{description ? <p className="wooah-body-copy mt-5">{description}</p> : null}{synopsis.length ? <div className="wooah-body-copy mt-5 space-y-4">{synopsis.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div> : null}</div>
+          <SectionLabel english="ABOUT THE WORK" title="작품 소개" />
+          <div className="wooah-work-copy"><OptionalImage src={workGraphicImage} alt="작품 그래픽" className="wooah-work-graphic mb-7" /><p className="wooah-lead">쉬운 실험극 · 단 하루의 창작 실험</p>{description ? <p className="wooah-body-copy mt-5">{description}</p> : null}{synopsis.length ? <div className="wooah-body-copy mt-5 space-y-5">{synopsis.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}</div> : null}</div>
         </div>
       </section> : null}
 
@@ -105,7 +106,7 @@ export function PerformanceMainView({
 
       {performance.credits?.length ? <section className="wooah-editorial-section wooah-compact-section" id="credits" aria-labelledby="credits-title"><SectionLabel english="CREDITS" title="창작진" /><ul className="mt-5 grid max-w-[680px] gap-x-8 gap-y-2 sm:grid-cols-2">{performance.credits.map((credit) => <li key={credit}>{credit}</li>)}</ul></section> : null}
 
-      <section className="wooah-editorial-section wooah-compact-section" id="information" aria-labelledby="information-title"><SectionLabel english="BOOKING GUIDE" title="공연·예매 안내" /><div className="wooah-info-grid mt-6"><InfoRow label="공연 일시" value={`${firstDate} · ${sessionsText}`} />{performance.venue ? <InfoRow label="장소" value={performance.venue} /> : null}{performance.runtimeMinutes ? <InfoRow label="러닝타임" value={`${performance.runtimeMinutes}분`} /> : null}{performance.baseTicketPrice !== undefined ? <InfoRow label="관람료" value={`${performance.baseTicketPrice.toLocaleString("ko-KR")}원`} /> : null}<InfoRow label="예매" value="예매 후 입금 확인을 거쳐 확정됩니다." />{performance.inquiryContact ? <InfoRow label="문의" value={performance.inquiryContact} /> : null}</div></section>
+      <section className="wooah-editorial-section wooah-compact-section" id="information" aria-labelledby="information-title"><SectionLabel english="BOOKING GUIDE" title="공연·예매 안내" /><div className="wooah-info-grid mt-6"><div className="wooah-info-column"><InfoRow label="공연 일시" value={<><span>{firstDate}</span><span>{sessionsText}</span></>} />{performance.runtimeMinutes ? <InfoRow label="러닝타임" value={`${performance.runtimeMinutes}분`} /> : null}{performance.baseTicketPrice !== undefined ? <InfoRow className="wooah-info-price" label="관람료" value={`${performance.baseTicketPrice.toLocaleString("ko-KR")}원`} /> : null}</div><div className="wooah-info-column">{performance.venue ? <InfoRow label="공연 장소 및 주소" value={performance.venue} /> : null}<InfoRow label="예매 안내" value="예매 후 입금 확인을 거쳐 확정됩니다." />{performance.inquiryContact ? <InfoRow label="공연 문의" value={performance.inquiryContact} /> : null}</div></div></section>
 
       <section className="wooah-cta" aria-labelledby="booking-cta-title"><div><p className="ha-kicker text-white/70">WOOAH ART LAB #1</p><h2 id="booking-cta-title">이 실험에 함께해 주세요.</h2><p>{firstDate} · {sessionsText}</p></div><div className="flex flex-wrap gap-3"><Link className="wooah-cta-primary" href={reserveHref}>{bookingOpen ? "공연 예매하기" : "예매 안내 보기"}<span aria-hidden="true">→</span></Link><Link className="wooah-cta-secondary" href={lookupHref}>예매 조회</Link></div></section>
 
@@ -124,6 +125,6 @@ function OptionalImage({ src, alt, className }: { src: string | null; alt: strin
   return src ? <img src={src} alt={alt} className={className} /> : null;
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return <div className="grid grid-cols-[5rem_1fr] gap-4 py-3 text-sm sm:grid-cols-[7rem_1fr]"><span className="text-[var(--muted)]">{label}</span><span className="font-semibold leading-[1.5]">{value}</span></div>;
+function InfoRow({ className = "", label, value }: { className?: string; label: string; value: ReactNode }) {
+  return <div className={`wooah-info-row ${className}`}><span className="wooah-info-label">{label}</span><span className="wooah-info-value">{value}</span></div>;
 }

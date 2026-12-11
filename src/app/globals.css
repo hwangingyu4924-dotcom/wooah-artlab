@@ -186,8 +186,8 @@ a {
 }
 
 .wooah-lead {
-  max-width: 680px;
-  font-size: clamp(1.5rem, 3vw, 2.35rem);
+  max-width: 840px;
+  font-size: clamp(2rem, 3.5vw, 2.25rem);
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.035em;
@@ -195,9 +195,11 @@ a {
 
 .wooah-work-layout {
   display: grid;
-  align-items: center;
-  gap: clamp(2rem, 6vw, 5rem);
-  grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.3fr);
+  gap: 2rem;
+}
+
+.wooah-work-copy {
+  max-width: 840px;
 }
 
 .wooah-work-graphic {
@@ -234,7 +236,7 @@ a {
 }
 
 .wooah-director-layout.has-image {
-  grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.3fr);
+  grid-template-columns: minmax(0, 0.28fr) minmax(0, 0.32fr) minmax(0, 0.4fr);
 }
 
 .wooah-director-photo {
@@ -342,10 +344,45 @@ a {
 
 .wooah-info-grid {
   display: grid;
-  max-width: 760px;
+  max-width: 840px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(1rem, 5vw, 4rem);
-  border-block: 1px solid var(--line);
+  column-gap: clamp(1.5rem, 5vw, 4rem);
+}
+
+.wooah-info-column {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.wooah-info-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7rem) minmax(0, 1fr);
+  gap: 1rem;
+  min-height: 4.25rem;
+  align-items: start;
+  border-bottom: 1px solid var(--line);
+  padding-block: 1rem;
+  font-size: 0.95rem;
+}
+
+.wooah-info-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.wooah-info-value {
+  min-width: 0;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.wooah-info-price .wooah-info-value {
+  color: var(--accent);
+  font-size: 1.1rem;
 }
 
 .wooah-cta {
@@ -365,12 +402,13 @@ a {
 .wooah-cta-secondary { border: 1px solid rgba(251, 249, 245, 0.65); color: var(--paper-raised); }
 
 .wooah-body-copy {
-  max-width: 640px;
-  font-size: 17px;
+  max-width: 840px;
+  font-size: clamp(1.0625rem, 1.8vw, 1.125rem);
   line-height: 1.8;
   color: var(--muted);
   word-break: keep-all;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .wooah-reveal {
