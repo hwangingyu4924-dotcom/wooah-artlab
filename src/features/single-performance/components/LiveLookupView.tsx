@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { cancelLiveReservation, lookupLiveReservation, type LiveLookupState } from "../actions";
+import { cancelLiveReservation, lookupLiveReservation } from "../actions";
+import type { LiveLookupState } from "../action-types";
 
 const initialState: LiveLookupState = {};
 const labels: Record<string, string> = { PENDING_PAYMENT: "입금 대기", CONFIRMED: "예매 확정", CANCELLED: "예매 취소", CHECKED_IN: "입장 완료" };

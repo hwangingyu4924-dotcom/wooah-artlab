@@ -90,6 +90,22 @@ export type SinglePerformanceData = {
   seats: SeatOption[];
 };
 
+export type LiveReservationReceipt = {
+  id: string;
+  sessionLabel: string;
+  quantity: number;
+  totalPrice: number;
+  reserverName: string;
+  reserverPhone: string;
+  depositorName: string;
+  status: string;
+  createdAt: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  depositDeadlineAt: string | null;
+};
+
 export type PreviewTicketItem = {
   number: number;
   seatLabel: string | null;

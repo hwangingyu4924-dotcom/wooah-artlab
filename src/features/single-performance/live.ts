@@ -11,7 +11,8 @@ import { getSql } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { normalizePhone } from "@/features/reservations/phone";
-import type { PreviewReservationRecord, SinglePerformanceData } from "./types";
+import type { PreviewReservationRecord, SinglePerformanceData, LiveReservationReceipt } from "./types";
+import type { LiveBookingState, LiveLookupState } from "./action-types";
 
 export type LivePerformance = SinglePerformanceData & {
   eventId: string;
@@ -22,24 +23,6 @@ export type LivePerformance = SinglePerformanceData & {
   privacyRetentionPeriod: string | null;
   settingsReady: boolean;
 };
-
-export type LiveReservationReceipt = {
-  id: string;
-  sessionLabel: string;
-  quantity: number;
-  totalPrice: number;
-  reserverName: string;
-  reserverPhone: string;
-  depositorName: string;
-  status: string;
-  createdAt: string;
-  bankName: string;
-  accountNumber: string;
-  accountHolder: string;
-  depositDeadlineAt: string | null;
-};
-
-export type LiveBookingState = { error?: string };
 
 function isConfigured(value: unknown) {
   return typeof value === "string" && value.trim().length > 0;
@@ -239,8 +222,6 @@ export async function getLiveReservationReceipt(id: string): Promise<LiveReserva
     };
   } catch { return null; }
 }
-
-export type LiveLookupState = { error?: string; receipt?: LiveReservationReceipt; cancelled?: boolean };
 
 export async function lookupLiveReservation(_: LiveLookupState, formData: FormData): Promise<LiveLookupState> {
   const name = formText(formData, "name").trim();

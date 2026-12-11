@@ -7,11 +7,8 @@ import {
   updateLiveSession as saveLiveSession,
   updateLiveSettings as saveLiveSettings,
   updateSinglePerformanceDraft as saveSinglePerformanceDraft,
-  type LiveBookingState,
-  type LiveLookupState,
 } from "./live";
-
-export type { LiveBookingState, LiveLookupState };
+import type { LiveBookingState, LiveLookupState } from "./action-types";
 
 export async function createLiveReservation(
   previousState: LiveBookingState,

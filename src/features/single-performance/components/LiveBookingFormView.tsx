@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 import type { SinglePerformanceData } from "../types";
-import { createLiveReservation, type LiveBookingState } from "../actions";
+import { createLiveReservation } from "../actions";
+import type { LiveBookingState } from "../action-types";
 
 const initialState: LiveBookingState = {};
 
