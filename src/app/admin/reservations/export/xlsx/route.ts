@@ -16,8 +16,9 @@ export async function GET(request: Request) {
   const search = params.get("q")?.trim() || null;
   const sql = getSql();
   const eventRows = await sql`
-    SELECT e.id,e.title,e.event_start_at
+    SELECT e.id,e.title,e.event_start_at,s.ticket_price
     FROM events e
+    LEFT JOIN single_performance_settings s ON s.event_id=e.id
     WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${organizer.organizerId}
     LIMIT 1
   `;
@@ -42,6 +43,7 @@ export async function GET(request: Request) {
   const data: AdminExportData = {
     title: String(event.title),
     eventStartAt: String(event.event_start_at),
+    ticketPrice: event.ticket_price === null ? null : Number(event.ticket_price),
     sessions: sessionRows.map((row) => ({ id: String(row.id), sessionNumber: Number(row.session_number), label: String(row.label), startsAt: String(row.starts_at), capacity: row.capacity === null ? null : Number(row.capacity) })),
     reservations: reservationRows.map(mapReservation),
   };

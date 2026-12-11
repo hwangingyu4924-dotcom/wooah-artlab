@@ -29,6 +29,7 @@ export type AdminExportReservation = {
 export type AdminExportData = {
   title: string;
   eventStartAt: string;
+  ticketPrice: number | null;
   sessions: AdminExportSession[];
   reservations: AdminExportReservation[];
 };
@@ -41,19 +42,21 @@ const statusLabels: Record<string, string> = {
   WAITLISTED: "대기",
 };
 
-const columns = [
+const listColumns = [
+  { header: "순번", key: "number", width: 8 },
+  { header: "예매자명", key: "reserverName", width: 17 },
+  { header: "연락처", key: "phone", width: 17 },
+  { header: "입금자명", key: "depositorName", width: 17 },
+  { header: "매수", key: "quantity", width: 9 },
+  { header: "총금액", key: "totalPrice", width: 14 },
+  { header: "입금 상태", key: "status", width: 14 },
+  { header: "비고", key: "note", width: 24 },
+];
+
+const paymentColumns = [
   { header: "순번", key: "number", width: 8 },
   { header: "공연 회차", key: "session", width: 18 },
-  { header: "예매자명", key: "reserverName", width: 16 },
-  { header: "연락처", key: "phone", width: 18 },
-  { header: "입금자명", key: "depositorName", width: 16 },
-  { header: "예매 매수", key: "quantity", width: 11 },
-  { header: "1인 관람료", key: "unitPrice", width: 14 },
-  { header: "총 입금 예정액", key: "totalPrice", width: 16 },
-  { header: "입금 상태", key: "status", width: 14 },
-  { header: "예매 신청 시각", key: "createdAt", width: 21 },
-  { header: "입금 확인 시각", key: "confirmedAt", width: 21 },
-  { header: "비고", key: "note", width: 24 },
+  ...listColumns.slice(1),
 ];
 
 function text(value: unknown): string {
@@ -71,23 +74,52 @@ function formatDate(value: string | null): string {
     : "";
 }
 
-function formatSession(session: AdminExportSession): string {
-  const date = new Intl.DateTimeFormat("ko-KR", {
+function formatDay(value: string): string {
+  return new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
     month: "numeric",
     day: "numeric",
     weekday: "short",
-  }).format(new Date(session.startsAt));
-  const time = new Intl.DateTimeFormat("ko-KR", {
+  }).format(new Date(value));
+}
+
+function formatTime(value: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Seoul",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).format(new Date(session.startsAt));
-  return `${session.sessionNumber}회차 ${date} ${time} · ${text(session.label)}`;
+  }).formatToParts(new Date(value));
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return minute === "00" ? `${Number(hour)}시` : `${Number(hour)}시${minute}분`;
 }
 
-function styleSheet(sheet: Worksheet, lastRow: number, titleRows = "1:6") {
+function sessionTime(session: AdminExportSession): string {
+  return `${session.sessionNumber}회차 ${formatTime(session.startsAt)}`;
+}
+
+function allSessionTimes(data: AdminExportData): string {
+  return data.sessions.map(sessionTime).join(" · ");
+}
+
+function activeRows(rows: AdminExportReservation[]) {
+  return rows.filter((row) => ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"].includes(row.status));
+}
+
+function paidRows(rows: AdminExportReservation[]) {
+  return rows.filter((row) => ["CONFIRMED", "CHECKED_IN"].includes(row.status));
+}
+
+function amount(rows: AdminExportReservation[]) {
+  return rows.reduce((sum, row) => sum + row.totalPrice, 0);
+}
+
+function people(rows: AdminExportReservation[]) {
+  return rows.reduce((sum, row) => sum + row.quantity, 0);
+}
+
+function styleSheet(sheet: Worksheet, lastRow: number, lastColumn: string, titleRows = "1:6") {
   sheet.pageSetup = {
     paperSize: 9,
     orientation: "landscape",
@@ -96,12 +128,13 @@ function styleSheet(sheet: Worksheet, lastRow: number, titleRows = "1:6") {
     fitToHeight: 0,
     margins: { left: 0.4, right: 0.4, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
   };
-  sheet.pageSetup.printArea = `A1:${String.fromCharCode(64 + Math.min(sheet.columnCount, 26))}${Math.max(lastRow, 1)}`;
+  sheet.pageSetup.printArea = `A1:${lastColumn}${Math.max(lastRow, 1)}`;
   sheet.pageSetup.printTitlesRow = titleRows;
   sheet.pageSetup.horizontalCentered = false;
   sheet.headerFooter.oddFooter = "&L극단 우아 · WOOAH ART LAB #1&C페이지 &P / &N&R출력 &D &T";
   sheet.views = [{ state: "frozen", ySplit: 6 }];
   sheet.eachRow((row) => {
+    row.font = { name: "맑은 고딕", size: row.font?.size ?? 10, bold: row.font?.bold ?? false, color: { argb: "FF111111" } };
     row.alignment = { vertical: "middle", wrapText: true };
     row.border = {
       top: { style: "thin", color: { argb: "FFD0D0D0" } },
@@ -112,23 +145,44 @@ function styleSheet(sheet: Worksheet, lastRow: number, titleRows = "1:6") {
   });
 }
 
-function addDocumentHeader(sheet: Worksheet, data: AdminExportData, reportName: string, sessionText = "전체 회차", lastColumn = "L") {
-  sheet.mergeCells(`A1:${lastColumn}1`);
-  sheet.getCell("A1").value = "프로젝트 극단 우아";
-  sheet.mergeCells(`A2:${lastColumn}2`);
-  sheet.getCell("A2").value = "WOOAH ART LAB #1";
-  sheet.mergeCells(`A3:${lastColumn}3`);
-  sheet.getCell("A3").value = `《${text(data.title)}》 · ${sessionText}`;
-  sheet.mergeCells(`A4:${lastColumn}4`);
-  sheet.getCell("A4").value = `공연 일시: ${formatDate(data.eventStartAt)} · 명단 종류: ${reportName}`;
-  sheet.mergeCells(`A5:${lastColumn}5`);
-  sheet.getCell("A5").value = `출력 시각: ${formatDate(new Date().toISOString())}`;
-  for (const rowNumber of [1, 2, 3, 4, 5]) {
+function addDocumentHeader(sheet: Worksheet, data: AdminExportData, reportName: string, sessionText: string, lastColumn: string, extra = "") {
+  const lines = [
+    "극단 우아",
+    "WOOAH ART LAB #1",
+    `《${text(data.title)}》 · ${sessionText}`,
+    `${formatDay(data.eventStartAt)} · ${reportName}${extra ? ` · ${extra}` : ""}`,
+    `출력 시각: ${formatDate(new Date().toISOString())}`,
+  ];
+  lines.forEach((value, index) => {
+    const rowNumber = index + 1;
+    sheet.mergeCells(`A${rowNumber}:${lastColumn}${rowNumber}`);
     const cell = sheet.getCell(`A${rowNumber}`);
+    cell.value = value;
     cell.font = { name: "맑은 고딕", size: rowNumber === 3 ? 14 : 10, bold: true, color: { argb: "FF111111" } };
     cell.alignment = { vertical: "middle", wrapText: true };
     sheet.getRow(rowNumber).height = rowNumber === 3 ? 26 : 20;
-  }
+  });
+}
+
+function addTableHeader(sheet: Worksheet, headers: string[]) {
+  const header = sheet.getRow(6);
+  header.values = headers;
+  header.height = 28;
+  header.font = { name: "맑은 고딕", size: 10, bold: true, color: { argb: "FF111111" } };
+  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE7E7E7" } };
+  header.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+}
+
+function addTotals(sheet: Worksheet, rowNumber: number, rowCount: number, totalAmount: number, includeSession: boolean) {
+  const row = sheet.getRow(rowNumber);
+  row.values = includeSession
+    ? ["유효 예매 합계", "", "", "", "", rowCount, totalAmount, "", ""]
+    : ["유효 예매 합계", "", "", "", rowCount, totalAmount, "", ""];
+  row.font = { name: "맑은 고딕", size: 10, bold: true };
+  row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F3F3" } };
+  row.getCell(includeSession ? 6 : 5).numFmt = "0";
+  row.getCell(includeSession ? 7 : 6).numFmt = "#,##0";
+  row.height = 24;
 }
 
 function addListSheet(
@@ -137,71 +191,60 @@ function addListSheet(
   data: AdminExportData,
   rows: AdminExportReservation[],
   reportName: string,
-  sessionText = "전체 회차",
+  sessionText: string,
+  includeSession = false,
 ) {
   const sheet = workbook.addWorksheet(name.slice(0, 31));
-  addDocumentHeader(sheet, data, reportName, sessionText);
+  const columns = includeSession ? paymentColumns : listColumns;
+  const lastColumn = includeSession ? "I" : "H";
+  const validRows = activeRows(rows);
+  const orderedRows = includeSession
+    ? [...rows].sort((a, b) => a.depositorName.localeCompare(b.depositorName, "ko"))
+    : rows;
+  const extra = `1인 관람료: ${data.ticketPrice === null ? "-" : `${data.ticketPrice.toLocaleString("ko-KR")}원`}`;
+  addDocumentHeader(sheet, data, reportName, sessionText, lastColumn, extra);
   sheet.columns = columns;
-  const header = sheet.getRow(6);
-  header.values = columns.map((column) => column.header);
-  header.height = 30;
-  header.font = { name: "맑은 고딕", bold: true, color: { argb: "FF111111" } };
-  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE7E7E7" } };
-  header.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  rows.forEach((item, index) => {
-    const row = sheet.addRow({
-      number: index + 1,
-      session: text(item.sessionLabel),
-      reserverName: text(item.reserverName),
-      phone: text(item.reserverPhone),
-      depositorName: text(item.depositorName),
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      totalPrice: item.totalPrice,
-      status: statusLabels[item.status] ?? text(item.status),
-      createdAt: formatDate(item.createdAt),
-      confirmedAt: "",
-      note: text(item.note),
-    });
-    row.getCell("phone").numFmt = "@";
-    row.getCell("quantity").numFmt = "0";
-    row.getCell("unitPrice").numFmt = "#,##0";
-    row.getCell("totalPrice").numFmt = "#,##0";
-    row.height = 24;
+  addTableHeader(sheet, columns.map((column) => column.header));
+  orderedRows.forEach((item, index) => {
+    const values = includeSession
+      ? [index + 1, text(item.sessionLabel), text(item.reserverName), text(item.reserverPhone), text(item.depositorName), item.quantity, item.totalPrice, statusLabels[item.status] ?? text(item.status), text(item.note)]
+      : [index + 1, text(item.reserverName), text(item.reserverPhone), text(item.depositorName), item.quantity, item.totalPrice, statusLabels[item.status] ?? text(item.status), text(item.note)];
+    const row = sheet.addRow(values);
+    const phoneColumn = includeSession ? 4 : 3;
+    const quantityColumn = includeSession ? 6 : 5;
+    const amountColumn = includeSession ? 7 : 6;
+    row.getCell(phoneColumn).numFmt = "@";
+    row.getCell(quantityColumn).numFmt = "0";
+    row.getCell(amountColumn).numFmt = "#,##0";
+    row.height = 23;
   });
-  styleSheet(sheet, sheet.rowCount);
+  addTotals(sheet, sheet.rowCount + 1, validRows.length, amount(validRows), includeSession);
+  styleSheet(sheet, sheet.rowCount, lastColumn);
   return sheet;
 }
 
-function addCheckInSheet(workbook: ExcelJS.Workbook, data: AdminExportData, rows: AdminExportReservation[]) {
-  const sheet = workbook.addWorksheet("입장 확인용");
-  addDocumentHeader(sheet, data, "입장 확인용 명단", "전체 회차", "H");
-  const headers = ["순번", "공연 회차", "예매자명", "연락처 뒷자리", "예매 매수", "입장 인원 수기 기록", "입장 확인", "비고"];
+function addCheckInSheet(workbook: ExcelJS.Workbook, data: AdminExportData, session: AdminExportSession, rows: AdminExportReservation[]) {
+  const sheet = workbook.addWorksheet(`${session.sessionNumber}회차 입장 확인용`);
+  const lastColumn = "G";
+  const validRows = paidRows(rows).sort((a, b) => a.reserverName.localeCompare(b.reserverName, "ko"));
+  addDocumentHeader(sheet, data, "입장 확인용 명단", `${sessionTime(session)} · ${formatDay(session.startsAt)}`, lastColumn, `1인 관람료: ${data.ticketPrice === null ? "-" : `${data.ticketPrice.toLocaleString("ko-KR")}원`}`);
+  const headers = ["순번", "예매자명", "연락처 뒷자리", "예매 인원", "실제 입장 인원", "입장 확인", "비고"];
   sheet.columns = [
-    { key: "number", width: 8 }, { key: "session", width: 18 }, { key: "name", width: 16 },
-    { key: "phone", width: 16 }, { key: "quantity", width: 11 }, { key: "count", width: 20 },
-    { key: "checked", width: 14 }, { key: "note", width: 24 },
+    { key: "number", width: 8 }, { key: "name", width: 18 }, { key: "phone", width: 16 },
+    { key: "quantity", width: 13 }, { key: "count", width: 18 }, { key: "checked", width: 14 }, { key: "note", width: 24 },
   ];
-  const header = sheet.getRow(6);
-  header.values = headers;
-  header.height = 34;
-  header.font = { name: "맑은 고딕", bold: true };
-  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE7E7E7" } };
-  header.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  rows.forEach((item, index) => {
-    const row = sheet.addRow({
-      number: index + 1,
-      session: text(item.sessionLabel),
-      name: text(item.reserverName),
-      phone: text(item.reserverPhone).slice(-4),
-      quantity: item.quantity,
-      count: "",
-      checked: "□",
-      note: text(item.note),
-    });
+  addTableHeader(sheet, headers);
+  validRows.forEach((item, index) => {
+    const row = sheet.addRow([index + 1, text(item.reserverName), text(item.reserverPhone).slice(-4), item.quantity, "", "□", text(item.note)]);
+    row.getCell(4).numFmt = "0";
     row.height = 32;
   });
-  styleSheet(sheet, sheet.rowCount);
+  const totalRow = sheet.addRow(["총 예매 인원", "", "", people(validRows), "", "", ""]);
+  totalRow.font = { name: "맑은 고딕", size: 10, bold: true };
+  totalRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F3F3" } };
+  const staffRow = sheet.addRow(["현장 담당자", "", "", "", "", "", ""]);
+  staffRow.height = 30;
+  styleSheet(sheet, sheet.rowCount, lastColumn);
   return sheet;
 }
 
@@ -216,6 +259,15 @@ function uniqueSheetName(workbook: ExcelJS.Workbook, base: string) {
   return name;
 }
 
+function addSummarySection(sheet: Worksheet, rowNumber: number, title: string, lastColumn = "F") {
+  sheet.mergeCells(`A${rowNumber}:${lastColumn}${rowNumber}`);
+  const cell = sheet.getCell(`A${rowNumber}`);
+  cell.value = title;
+  cell.font = { name: "맑은 고딕", size: 11, bold: true };
+  cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCDCDC" } };
+  sheet.getRow(rowNumber).height = 22;
+}
+
 export async function buildAdminWorkbook(data: AdminExportData, filteredRows: AdminExportReservation[]) {
   const workbook: Workbook = new ExcelJS.Workbook();
   workbook.creator = "극단 우아 관리자";
@@ -223,39 +275,41 @@ export async function buildAdminWorkbook(data: AdminExportData, filteredRows: Ad
   workbook.modified = new Date();
   workbook.properties.date1904 = false;
 
-  const summary = workbook.addWorksheet("전체 현황");
-  addDocumentHeader(summary, data, "전체 현황", "전체 회차", "C");
-  summary.columns = [{ key: "label", width: 30 }, { key: "value", width: 18 }, { key: "detail", width: 52 }];
-  summary.getRow(6).values = ["항목", "값", "산출 기준"];
-  summary.getRow(6).font = { name: "맑은 고딕", bold: true };
-  summary.getRow(6).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE7E7E7" } };
-  const active = data.reservations.filter((row) => ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"].includes(row.status));
-  const pending = data.reservations.filter((row) => row.status === "PENDING_PAYMENT");
-  const paid = data.reservations.filter((row) => ["CONFIRMED", "CHECKED_IN"].includes(row.status));
-  const cancelled = data.reservations.filter((row) => row.status === "CANCELLED");
-  const summaryRows: [string, number | string, string][] = [
-    ["전체 예매 건수", data.reservations.length, "DB의 전체 예매 레코드 수(취소 포함)"],
-    ["전체 예매 인원", active.reduce((sum, row) => sum + row.quantity, 0), "입금 대기·확정·입장 완료 인원"],
-    ["전체 정원", data.sessions.reduce((sum, session) => sum + (session.capacity ?? 0), 0), "회차별 정원 합계"],
-    ["입금 대기", pending.length, `건수 / ${pending.reduce((sum, row) => sum + row.totalPrice, 0).toLocaleString("ko-KR")}원`],
-    ["입금 확인", paid.length, `건수 / ${paid.reduce((sum, row) => sum + row.totalPrice, 0).toLocaleString("ko-KR")}원`],
-    ["취소", cancelled.length, `건수 / ${cancelled.reduce((sum, row) => sum + row.quantity, 0)}명 (환불 여부는 별도 기록 없음)`],
-    ["입장 완료 인원", data.reservations.reduce((sum, row) => sum + row.checkedInCount, 0), "reservation_tickets.checked_in_at 기준"],
+  const summary = workbook.addWorksheet("전체 운영 현황");
+  addDocumentHeader(summary, data, "전체 운영 현황", allSessionTimes(data), "F");
+  summary.columns = [
+    { key: "label", width: 28 }, { key: "capacity", width: 14 }, { key: "reservations", width: 14 },
+    { key: "people", width: 14 }, { key: "remaining", width: 14 }, { key: "amount", width: 22 },
   ];
+  addSummarySection(summary, 6, "전체 정원 · 예매 인원 · 잔여 정원");
+  summary.getRow(7).values = ["항목", "전체 정원", "예매 건수", "예매 인원", "잔여 정원", "금액"];
+  const allActive = activeRows(data.reservations);
+  const totalCapacity = data.sessions.reduce((sum, session) => sum + (session.capacity ?? 0), 0);
+  summary.addRow(["전체", totalCapacity, data.reservations.length, people(allActive), Math.max(totalCapacity - people(allActive), 0), amount(allActive)]);
+  addSummarySection(summary, 9, "회차별 현황");
+  summary.getRow(10).values = ["회차", "정원", "예매 건수", "예매 인원", "잔여 정원", "입금 확정 인원"];
   data.sessions.forEach((session) => {
-    const occupied = active.filter((row) => row.sessionNumber === session.sessionNumber).reduce((sum, row) => sum + row.quantity, 0);
-    summaryRows.push([`${session.sessionNumber}회차 점유 인원`, occupied, `${session.label} / 잔여 ${Math.max((session.capacity ?? 0) - occupied, 0)}명`]);
+    const sessionRows = data.reservations.filter((row) => row.sessionNumber === session.sessionNumber);
+    const active = activeRows(sessionRows);
+    summary.addRow([sessionTime(session), session.capacity ?? 0, sessionRows.length, people(active), Math.max((session.capacity ?? 0) - people(active), 0), people(paidRows(sessionRows))]);
   });
-  summaryRows.forEach((row) => summary.addRow(row));
-  styleSheet(summary, summary.rowCount);
+  const pending = data.reservations.filter((row) => row.status === "PENDING_PAYMENT");
+  const paid = paidRows(data.reservations);
+  addSummarySection(summary, 12 + data.sessions.length, "입금 현황");
+  summary.getRow(13 + data.sessions.length).values = ["구분", "건수", "인원", "금액", "", ""];
+  summary.addRow(["입금 대기", pending.length, people(pending), amount(pending), "", ""]);
+  summary.addRow(["입금 완료", paid.length, people(paid), amount(paid), "", ""]);
+  styleSheet(summary, summary.rowCount, "F", "1:10");
 
   for (const session of data.sessions) {
     const rows = filteredRows.filter((row) => row.sessionNumber === session.sessionNumber);
-    addListSheet(workbook, uniqueSheetName(workbook, `${session.sessionNumber}회차 ${formatDate(session.startsAt).slice(-5)}`), data, rows, `${session.label} 명단`, formatSession(session));
+    addListSheet(workbook, uniqueSheetName(workbook, `${session.sessionNumber}회차 예매 명단`), data, rows, `${sessionTime(session)} 예매 명단`, `${sessionTime(session)} · ${formatDay(session.startsAt)}`);
   }
-  addListSheet(workbook, "입금 대기", data, filteredRows.filter((row) => row.status === "PENDING_PAYMENT"), "입금 대기 명단");
-  addListSheet(workbook, "입금 완료", data, filteredRows.filter((row) => ["CONFIRMED", "CHECKED_IN"].includes(row.status)), "입금 완료 명단");
-  addCheckInSheet(workbook, data, filteredRows.filter((row) => ["CONFIRMED", "CHECKED_IN"].includes(row.status)));
+  addListSheet(workbook, "입금 대기", data, filteredRows.filter((row) => row.status === "PENDING_PAYMENT"), "입금 대기 명단", allSessionTimes(data), true);
+  addListSheet(workbook, "입금 완료", data, paidRows(filteredRows), "입금 완료 명단", allSessionTimes(data), true);
+  for (const session of data.sessions) {
+    addCheckInSheet(workbook, data, session, filteredRows.filter((row) => row.sessionNumber === session.sessionNumber));
+  }
 
   return workbook.xlsx.writeBuffer();
 }
