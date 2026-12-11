@@ -116,8 +116,8 @@ async function SinglePerformanceSettingsPage({ searchParams }: { searchParams: P
         <div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">운영 관리</h1><p className="mt-2 text-sm text-[#60687a]">《{String(event.title)}》 · 공연 상태: {String(event.status)}</p></div>
         <div className="flex flex-wrap gap-2">
           <Link className="ha-button-secondary px-4 py-2 text-sm" href="/">관객 화면</Link>
-          <Link className="ha-button-primary px-4 py-2 text-sm" href={`/dashboard/events/${String(event.id)}/reservations`}>예매자·입금 관리</Link>
-          <Link className="ha-button-secondary px-4 py-2 text-sm" href={`/dashboard/events/${String(event.id)}/check-in`}>입장 처리</Link>
+          <Link className="ha-button-primary px-4 py-2 text-sm" href="/admin/reservations">예매자·입금 관리</Link>
+          <Link className="ha-button-secondary px-4 py-2 text-sm" href="/admin/check-in">입장 처리</Link>
         </div>
       </div>
 

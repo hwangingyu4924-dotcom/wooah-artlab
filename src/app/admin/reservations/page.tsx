@@ -1,3 +1,4 @@
 import { SinglePerformanceReservationsPage } from "@/features/single-performance/components/SinglePerformanceReservationsPage";
+import { queryValue } from "@/features/single-performance/admin-query";
 export const dynamic = "force-dynamic";
-export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ session?: string; q?: string }> }) { const query = await searchParams; return <SinglePerformanceReservationsPage sessionNumber={query.session ?? ""} searchQuery={(query.q ?? "").trim()} />; }
+export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ session?: string | string[]; q?: string | string[] }> }) { const query = await searchParams; return <SinglePerformanceReservationsPage sessionNumber={queryValue(query.session)} searchQuery={queryValue(query.q)} />; }

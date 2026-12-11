@@ -299,6 +299,10 @@ export async function confirmReservation(formData: FormData) {
       }
     }
   }
+  revalidatePath("/admin");
+  revalidatePath("/admin/reservations");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/check-in");
   revalidatePath(`/dashboard/events/${eventId}/reservations`);
 }
 
@@ -347,6 +351,10 @@ export async function organizerCancelReservation(formData: FormData) {
     await sql`UPDATE reservations r SET status='CANCELLED',cancellation_actor='ORGANIZER',cancelled_at=NOW(),cancelled_by_organizer=${session.organizerId},reservation_code=NULL,qr_token=NULL,qr_image_data=NULL,qr_generation_status='NOT_REQUESTED',qr_generation_error=NULL FROM events e WHERE r.id=${reservationId} AND r.event_id=${eventId} AND e.id=r.event_id AND e.organizer_id=${session.organizerId} AND r.status IN('PENDING_PAYMENT','CONFIRMED','WAITLISTED') AND NOT EXISTS(SELECT 1 FROM reservation_tickets rt WHERE rt.reservation_id=r.id AND rt.checked_in_at IS NOT NULL) RETURNING r.id`;
   if (rows[0])
     await sql`UPDATE reservation_seats SET released_at=NOW() WHERE reservation_id=${reservationId} AND released_at IS NULL`;
+  revalidatePath("/admin");
+  revalidatePath("/admin/reservations");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/check-in");
   revalidatePath(`/dashboard/events/${eventId}/reservations`);
 }
 

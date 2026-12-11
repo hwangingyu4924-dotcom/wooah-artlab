@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { calculateReservationTotal } from "../src/features/events/pricing.ts";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password.ts";
 import { normalizePhone } from "../src/features/reservations/phone.ts";
+import { normalizeSessionNumber } from "../src/features/single-performance/admin-query.ts";
 
 test("reservation total uses the event unit price", () => {
   assert.equal(calculateReservationTotal(15000, 3), 45000);
@@ -26,4 +27,12 @@ test("reservation phone lookup ignores formatting", () => {
   assert.equal(normalizePhone("010-1234-5678"), "01012345678");
   assert.equal(normalizePhone("010 1234 5678"), "01012345678");
   assert.equal(normalizePhone("01012345678"), "01012345678");
+});
+test("admin session filters normalize to positive integers or null", () => {
+  assert.equal(normalizeSessionNumber("1"), 1);
+  assert.equal(normalizeSessionNumber(" 2 "), 2);
+  assert.equal(normalizeSessionNumber(""), null);
+  assert.equal(normalizeSessionNumber("not-a-number"), null);
+  assert.equal(normalizeSessionNumber("0"), null);
+  assert.equal(normalizeSessionNumber("1.5"), null);
 });
