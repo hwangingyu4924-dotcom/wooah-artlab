@@ -99,6 +99,18 @@ function sessionTime(session: AdminExportSession): string {
   return `${session.sessionNumber}회차 ${formatTime(session.startsAt)}`;
 }
 
+function sessionTimeCompact(session: AdminExportSession): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(session.startsAt));
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return `${session.sessionNumber}회차 ${hour}:${minute}`;
+}
+
 function allSessionTimes(data: AdminExportData): string {
   return data.sessions.map(sessionTime).join(" · ");
 }
@@ -133,8 +145,12 @@ function styleSheet(sheet: Worksheet, lastRow: number, lastColumn: string, title
   sheet.pageSetup.horizontalCentered = false;
   sheet.headerFooter.oddFooter = "&L극단 우아 · WOOAH ART LAB #1&C페이지 &P / &N&R출력 &D &T";
   sheet.views = [{ state: "frozen", ySplit: 6 }];
-  sheet.eachRow((row) => {
-    row.font = { name: "맑은 고딕", size: row.font?.size ?? 10, bold: row.font?.bold ?? false, color: { argb: "FF111111" } };
+  sheet.eachRow((row, rowNumber) => {
+    // Header rows already have deliberate sizes. Applying a blanket row font here
+    // would reset the document title after it has been created.
+    if (rowNumber > 5) {
+      row.font = { name: "맑은 고딕", size: row.font?.size ?? 10, bold: row.font?.bold ?? false, color: { argb: "FF111111" } };
+    }
     row.alignment = { vertical: "middle", wrapText: true };
     row.border = {
       top: { style: "thin", color: { argb: "FFD0D0D0" } },
@@ -158,7 +174,12 @@ function addDocumentHeader(sheet: Worksheet, data: AdminExportData, reportName: 
     sheet.mergeCells(`A${rowNumber}:${lastColumn}${rowNumber}`);
     const cell = sheet.getCell(`A${rowNumber}`);
     cell.value = value;
-    cell.font = { name: "맑은 고딕", size: rowNumber === 3 ? 14 : 10, bold: true, color: { argb: "FF111111" } };
+    cell.font = {
+      name: "맑은 고딕",
+      size: rowNumber === 1 ? 11 : rowNumber === 3 ? 18 : rowNumber === 4 ? 12 : 10,
+      bold: rowNumber === 1 || rowNumber === 2 || rowNumber === 3,
+      color: { argb: "FF111111" },
+    };
     cell.alignment = { vertical: "middle", wrapText: true };
     sheet.getRow(rowNumber).height = rowNumber === 3 ? 26 : 20;
   });
@@ -173,15 +194,34 @@ function addTableHeader(sheet: Worksheet, headers: string[]) {
   header.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 }
 
-function addTotals(sheet: Worksheet, rowNumber: number, rowCount: number, totalAmount: number, includeSession: boolean) {
+function setColumnWidths(sheet: Worksheet, columns: Array<{ key: string; width: number }>) {
+  // Do not assign worksheet.columns with header values: ExcelJS writes those
+  // headers into row 1 and can overwrite the merged brand cell.
+  columns.forEach((column, index) => {
+    sheet.getColumn(index + 1).key = column.key;
+    sheet.getColumn(index + 1).width = column.width;
+  });
+}
+
+function addEmptyNotice(sheet: Worksheet, lastColumn: string) {
+  const row = sheet.addRow(["해당 예매 내역 없음"]);
+  sheet.mergeCells(`A${row.number}:${lastColumn}${row.number}`);
+  row.height = 26;
+  row.font = { name: "맑은 고딕", size: 10, color: { argb: "FF555555" } };
+  row.alignment = { horizontal: "center", vertical: "middle" };
+}
+
+function addTotals(sheet: Worksheet, rowNumber: number, reservationCount: number, quantityTotal: number, totalAmount: number, includeSession: boolean) {
   const row = sheet.getRow(rowNumber);
   row.values = includeSession
-    ? ["유효 예매 합계", "", "", "", "", rowCount, totalAmount, "", ""]
-    : ["유효 예매 합계", "", "", "", rowCount, totalAmount, "", ""];
+    ? [`유효 예매 합계 (${reservationCount}건)`, "", "", "", "", quantityTotal, totalAmount, "", ""]
+    : [`유효 예매 합계 (${reservationCount}건)`, "", "", "", quantityTotal, totalAmount, "", ""];
   row.font = { name: "맑은 고딕", size: 10, bold: true };
   row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F3F3" } };
   row.getCell(includeSession ? 6 : 5).numFmt = "0";
   row.getCell(includeSession ? 7 : 6).numFmt = "#,##0";
+  row.getCell(includeSession ? 6 : 5).alignment = { horizontal: "center", vertical: "middle" };
+  row.getCell(includeSession ? 7 : 6).alignment = { horizontal: "right", vertical: "middle" };
   row.height = 24;
 }
 
@@ -203,11 +243,13 @@ function addListSheet(
     : rows;
   const extra = `1인 관람료: ${data.ticketPrice === null ? "-" : `${data.ticketPrice.toLocaleString("ko-KR")}원`}`;
   addDocumentHeader(sheet, data, reportName, sessionText, lastColumn, extra);
-  sheet.columns = columns;
+  setColumnWidths(sheet, columns);
   addTableHeader(sheet, columns.map((column) => column.header));
+  if (orderedRows.length === 0) addEmptyNotice(sheet, lastColumn);
   orderedRows.forEach((item, index) => {
+    const itemSession = data.sessions.find((session) => session.sessionNumber === item.sessionNumber);
     const values = includeSession
-      ? [index + 1, text(item.sessionLabel), text(item.reserverName), text(item.reserverPhone), text(item.depositorName), item.quantity, item.totalPrice, statusLabels[item.status] ?? text(item.status), text(item.note)]
+      ? [index + 1, itemSession ? sessionTimeCompact(itemSession) : text(item.sessionLabel), text(item.reserverName), text(item.reserverPhone), text(item.depositorName), item.quantity, item.totalPrice, statusLabels[item.status] ?? text(item.status), text(item.note)]
       : [index + 1, text(item.reserverName), text(item.reserverPhone), text(item.depositorName), item.quantity, item.totalPrice, statusLabels[item.status] ?? text(item.status), text(item.note)];
     const row = sheet.addRow(values);
     const phoneColumn = includeSession ? 4 : 3;
@@ -216,9 +258,13 @@ function addListSheet(
     row.getCell(phoneColumn).numFmt = "@";
     row.getCell(quantityColumn).numFmt = "0";
     row.getCell(amountColumn).numFmt = "#,##0";
+    row.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+    row.getCell(quantityColumn).alignment = { horizontal: "center", vertical: "middle" };
+    row.getCell(includeSession ? 8 : 7).alignment = { horizontal: "center", vertical: "middle" };
+    row.getCell(amountColumn).alignment = { horizontal: "right", vertical: "middle" };
     row.height = 23;
   });
-  addTotals(sheet, sheet.rowCount + 1, validRows.length, amount(validRows), includeSession);
+  addTotals(sheet, sheet.rowCount + 1, validRows.length, people(validRows), amount(validRows), includeSession);
   styleSheet(sheet, sheet.rowCount, lastColumn);
   return sheet;
 }
@@ -227,13 +273,14 @@ function addCheckInSheet(workbook: ExcelJS.Workbook, data: AdminExportData, sess
   const sheet = workbook.addWorksheet(`${session.sessionNumber}회차 입장 확인용`);
   const lastColumn = "G";
   const validRows = paidRows(rows).sort((a, b) => a.reserverName.localeCompare(b.reserverName, "ko"));
-  addDocumentHeader(sheet, data, "입장 확인용 명단", `${sessionTime(session)} · ${formatDay(session.startsAt)}`, lastColumn, `1인 관람료: ${data.ticketPrice === null ? "-" : `${data.ticketPrice.toLocaleString("ko-KR")}원`}`);
+  addDocumentHeader(sheet, data, "입장 확인용 명단", sessionTime(session), lastColumn, `1인 관람료: ${data.ticketPrice === null ? "-" : `${data.ticketPrice.toLocaleString("ko-KR")}원`}`);
   const headers = ["순번", "예매자명", "연락처 뒷자리", "예매 인원", "실제 입장 인원", "입장 확인", "비고"];
-  sheet.columns = [
+  setColumnWidths(sheet, [
     { key: "number", width: 8 }, { key: "name", width: 18 }, { key: "phone", width: 16 },
     { key: "quantity", width: 13 }, { key: "count", width: 18 }, { key: "checked", width: 14 }, { key: "note", width: 24 },
-  ];
+  ]);
   addTableHeader(sheet, headers);
+  if (validRows.length === 0) addEmptyNotice(sheet, lastColumn);
   validRows.forEach((item, index) => {
     const row = sheet.addRow([index + 1, text(item.reserverName), text(item.reserverPhone).slice(-4), item.quantity, "", "□", text(item.note)]);
     row.getCell(4).numFmt = "0";
@@ -277,10 +324,10 @@ export async function buildAdminWorkbook(data: AdminExportData, filteredRows: Ad
 
   const summary = workbook.addWorksheet("전체 운영 현황");
   addDocumentHeader(summary, data, "전체 운영 현황", allSessionTimes(data), "F");
-  summary.columns = [
+  setColumnWidths(summary, [
     { key: "label", width: 28 }, { key: "capacity", width: 14 }, { key: "reservations", width: 14 },
     { key: "people", width: 14 }, { key: "remaining", width: 14 }, { key: "amount", width: 22 },
-  ];
+  ]);
   addSummarySection(summary, 6, "전체 정원 · 예매 인원 · 잔여 정원");
   summary.getRow(7).values = ["항목", "전체 정원", "예매 건수", "예매 인원", "잔여 정원", "금액"];
   const allActive = activeRows(data.reservations);
@@ -303,7 +350,7 @@ export async function buildAdminWorkbook(data: AdminExportData, filteredRows: Ad
 
   for (const session of data.sessions) {
     const rows = filteredRows.filter((row) => row.sessionNumber === session.sessionNumber);
-    addListSheet(workbook, uniqueSheetName(workbook, `${session.sessionNumber}회차 예매 명단`), data, rows, `${sessionTime(session)} 예매 명단`, `${sessionTime(session)} · ${formatDay(session.startsAt)}`);
+    addListSheet(workbook, uniqueSheetName(workbook, `${session.sessionNumber}회차 예매 명단`), data, rows, `${sessionTime(session)} 예매 명단`, sessionTime(session));
   }
   addListSheet(workbook, "입금 대기", data, filteredRows.filter((row) => row.status === "PENDING_PAYMENT"), "입금 대기 명단", allSessionTimes(data), true);
   addListSheet(workbook, "입금 완료", data, paidRows(filteredRows), "입금 완료 명단", allSessionTimes(data), true);
