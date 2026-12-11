@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS seats (
 CREATE TABLE IF NOT EXISTS reservations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    submission_key UUID UNIQUE,
     ticket_type_id UUID REFERENCES ticket_types(id) ON DELETE SET NULL,
     reserver_name TEXT NOT NULL,
     reserver_phone TEXT NOT NULL,
@@ -210,3 +211,86 @@ CREATE TRIGGER update_feed_posts_modtime
     BEFORE UPDATE ON feed_posts
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
+
+-- 11. Single-performance extensions. These tables keep one public show while
+-- managing independent capacities for each session.
+CREATE TABLE IF NOT EXISTS single_performance_settings (
+    event_id UUID PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    bank_name TEXT,
+    account_number TEXT,
+    account_holder TEXT,
+    ticket_price INTEGER CHECK (ticket_price IS NULL OR ticket_price >= 0),
+    max_tickets_per_person INTEGER CHECK (max_tickets_per_person IS NULL OR max_tickets_per_person > 0),
+    reservation_open BOOLEAN NOT NULL DEFAULT FALSE,
+    reservation_close_at TIMESTAMPTZ,
+    deposit_deadline_at TIMESTAMPTZ,
+    cancellation_policy TEXT,
+    venue TEXT,
+    runtime_minutes INTEGER CHECK (runtime_minutes IS NULL OR runtime_minutes > 0),
+    inquiry_contact TEXT,
+    synopsis TEXT[] NOT NULL DEFAULT '{}',
+    project_note TEXT[] NOT NULL DEFAULT '{}',
+    privacy_retention_period TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS performance_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    session_number INTEGER NOT NULL CHECK (session_number > 0),
+    label TEXT NOT NULL,
+    starts_at TIMESTAMPTZ NOT NULL,
+    cancel_deadline_at TIMESTAMPTZ,
+    capacity INTEGER CHECK (capacity IS NULL OR capacity > 0),
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED', 'CANCELLED')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (event_id, session_number)
+);
+
+ALTER TABLE reservations
+    ADD COLUMN IF NOT EXISTS session_id UUID REFERENCES performance_sessions(id) ON DELETE RESTRICT;
+
+CREATE INDEX IF NOT EXISTS idx_performance_sessions_event
+    ON performance_sessions(event_id, session_number);
+CREATE INDEX IF NOT EXISTS idx_reservations_session_status
+    ON reservations(session_id, status);
+
+DROP TRIGGER IF EXISTS update_single_performance_settings_modtime ON single_performance_settings;
+CREATE TRIGGER update_single_performance_settings_modtime
+    BEFORE UPDATE ON single_performance_settings
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_performance_sessions_modtime ON performance_sessions;
+CREATE TRIGGER update_performance_sessions_modtime
+    BEFORE UPDATE ON performance_sessions
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TABLE IF NOT EXISTS single_performance_drafts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    organization_name TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    performance_date DATE NOT NULL,
+    payment_method TEXT NOT NULL,
+    reservation_policy TEXT NOT NULL,
+    reservation_open BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS single_performance_draft_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    draft_id UUID NOT NULL REFERENCES single_performance_drafts(id) ON DELETE CASCADE,
+    session_number INTEGER NOT NULL CHECK (session_number > 0),
+    label TEXT NOT NULL,
+    starts_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (draft_id, session_number)
+);
+
+DROP TRIGGER IF EXISTS update_single_performance_drafts_modtime ON single_performance_drafts;
+CREATE TRIGGER update_single_performance_drafts_modtime
+    BEFORE UPDATE ON single_performance_drafts
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

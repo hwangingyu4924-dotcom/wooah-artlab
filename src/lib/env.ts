@@ -7,6 +7,7 @@ const envSchema = z.object({
   TIMELY_AI_API_KEY: z.string().min(1).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).optional(),
+  SINGLE_PERFORMANCE_EVENT_SLUG: z.string().min(1).default("wooah-art-lab-1"),
 });
 
 export const env = envSchema.parse(process.env);

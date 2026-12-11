@@ -5,13 +5,14 @@ import { PublicHeader } from "@/components/public-header";
 import { signInOrganizer } from "@/features/auth/actions";
 import { AuthForm } from "@/features/auth/components/auth-form";
 import { getOrganizerSession } from "@/lib/auth/session";
+import type { Route } from "next";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ reset?: string }>;
+  searchParams: Promise<{ reset?: string; signup?: string }>;
 }) {
-  if (await getOrganizerSession()) redirect("/dashboard");
+  if (await getOrganizerSession()) redirect("/admin" as Route);
   const query = await searchParams;
   return (
     <div className="min-h-screen bg-[#f8f9ff]">
@@ -22,6 +23,11 @@ export default async function LoginPage({
         <p className="mt-3 text-center text-sm text-[#60687a]">
           공연과 예매 운영 센터로 돌아오세요.
         </p>
+        {query.signup === "disabled" ? (
+          <p className="mt-4 border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+            공개 관리자 회원가입은 비활성화되어 있습니다. 서버 터미널에서 초기 관리자 CLI를 실행해주세요.
+          </p>
+        ) : null}
         <AuthForm action={signInOrganizer} mode="login" />
         {query.reset === "1" ? (
           <p className="mt-4 text-center text-sm font-semibold text-emerald-700">

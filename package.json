@@ -5,7 +5,12 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "node scripts/db/apply-schema.mjs db/migrations/006_day3_reservation_operations.sql && node scripts/db/apply-schema.mjs db/migrations/007_backfill_public_event_feed_cards.sql && node scripts/db/apply-schema.mjs db/migrations/008_add_rate_limits.sql && node scripts/db/apply-schema.mjs db/migrations/009_add_seat_layout.sql && node scripts/db/apply-schema.mjs db/migrations/010_add_event_published_at.sql && node scripts/db/apply-schema.mjs db/migrations/011_add_ticket_type_price.sql && node scripts/db/apply-schema.mjs db/migrations/012_add_per_ticket_qr.sql && node scripts/db/apply-schema.mjs db/migrations/013_add_event_inquiry_contact.sql && node scripts/db/apply-schema.mjs db/migrations/014_single_home_feed_per_event.sql && node scripts/db/apply-schema.mjs db/migrations/015_add_email_verification_codes.sql && node scripts/db/apply-schema.mjs db/migrations/016_add_reservation_password_recovery.sql && node scripts/db/apply-schema.mjs db/migrations/017_add_reservation_cancellation_actor.sql && next build",
+    "vercel-build": "next build",
+    "db:migrate:single-performance": "node scripts/db/apply-schema.mjs db/migrations/018_single_performance_sessions.sql",
+    "db:migrate:admin-draft": "node scripts/db/apply-schema.mjs db/migrations/019_single_performance_admin_and_draft.sql",
+    "db:migrate:draft-settings": "node scripts/db/apply-schema.mjs db/migrations/020_single_performance_draft_settings.sql",
+    "admin:create": "node scripts/admin/create-organizer.mjs",
+    "db:seed:wooah-draft": "node scripts/db/seed-wooah-draft.mjs",
     "start": "next start",
     "lint": "eslint .",
     "test": "node --no-warnings --test tests/*.test.mjs",

@@ -1,0 +1,25 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+
+.spb-root {
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    sans-serif;
+  background-color: var(--spb-bg-page, #F4EEE3);
+  color: var(--spb-text-primary, #111111);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wooah-poster-fallback {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 78% 22%, rgba(216, 20, 20, 0.9) 0 8%, transparent 8.5%),
+    linear-gradient(145deg, #fbf7f0 0 58%, #d81414 58% 100%);
+  color: #111111;
+}

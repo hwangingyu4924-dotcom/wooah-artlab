@@ -14,6 +14,7 @@ import {
   requireOrganizer,
 } from "@/lib/auth/session";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import type { Route } from "next";
 
 export type AuthActionState = { error?: string; success?: string };
 export type OrganizerProfileState = { error?: string; success?: string };
@@ -221,6 +222,9 @@ export async function signUpOrganizer(
   _: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
+  void formData;
+  return { error: "공개 관리자 회원가입은 비활성화되어 있습니다. 운영 CLI로 계정을 생성해주세요." };
+  /*
   const result = signUpSchema.safeParse({
     email: value(formData, "email"),
     verificationCode: value(formData, "verificationCode"),
@@ -268,7 +272,8 @@ export async function signUpOrganizer(
       error: "인증번호가 올바르지 않거나 만료되었습니다. 다시 확인해주세요.",
     };
   await createOrganizerSession(String(rows[0].id));
-  redirect("/dashboard");
+  redirect("/admin" as Route);
+  */
 }
 
 export async function signInOrganizer(
@@ -298,7 +303,7 @@ export async function signInOrganizer(
   }
 
   await createOrganizerSession(String(organizer.id));
-  redirect("/dashboard");
+  redirect("/admin" as Route);
 }
 
 export async function signOutOrganizer() {
