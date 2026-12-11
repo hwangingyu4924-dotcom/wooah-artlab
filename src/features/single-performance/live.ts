@@ -11,6 +11,7 @@ import { getSql } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { normalizePhone } from "@/features/reservations/phone";
+import { cancelReservationForAudience } from "@/features/reservations/organizer-lifecycle";
 import type { PreviewReservationRecord, SinglePerformanceData, LiveReservationReceipt } from "./types";
 import type { LiveBookingState, LiveLookupState } from "./action-types";
 
@@ -288,8 +289,8 @@ export async function cancelLiveReservation(_: LiveLookupState, formData: FormDa
   `;
   if (!row[0] || !["PENDING_PAYMENT", "CONFIRMED"].includes(lookup.receipt.status)) return { error: "현재 상태에서는 취소할 수 없습니다." };
   if (row[0].cancel_deadline_at && new Date(String(row[0].cancel_deadline_at)).getTime() <= Date.now()) return { error: "취소 마감 시간이 지났습니다." };
-  const updated = await getSql()`UPDATE reservations SET status='CANCELLED',cancellation_actor='AUDIENCE',cancelled_at=NOW() WHERE id=${lookup.receipt.id} AND status IN ('PENDING_PAYMENT','CONFIRMED') RETURNING id`;
-  if (updated[0]) {
+  const result = await cancelReservationForAudience(getSql(), String(lookup.receipt.id));
+  if (result.ok) {
     revalidatePath("/");
     revalidatePath("/reserve");
     revalidatePath("/lookup");

@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { normalizePhone } from "./phone";
 import { generateQrDataUrl } from "./qr";
+import { cancelReservationForAudience, cancelReservationForOrganizer, restoreReservationForOrganizer } from "./organizer-lifecycle";
 
 export type ReservationActionState = { error?: string };
 const OCCUPIED_SEAT_ERROR =
@@ -342,20 +343,90 @@ export async function revokeConfirmation(formData: FormData) {
   revalidatePath(`/dashboard/events/${eventId}/reservations`);
 }
 
-export async function organizerCancelReservation(formData: FormData) {
+export type OrganizerReservationActionState = {
+  error?: string;
+  success?: string;
+};
+
+async function performOrganizerCancelReservation(formData: FormData): Promise<OrganizerReservationActionState> {
   const session = await requireOrganizer();
   const eventId = text(formData, "eventId"),
     reservationId = text(formData, "reservationId");
   const sql = getSql();
-  const rows =
-    await sql`UPDATE reservations r SET status='CANCELLED',cancellation_actor='ORGANIZER',cancelled_at=NOW(),cancelled_by_organizer=${session.organizerId},reservation_code=NULL,qr_token=NULL,qr_image_data=NULL,qr_generation_status='NOT_REQUESTED',qr_generation_error=NULL FROM events e WHERE r.id=${reservationId} AND r.event_id=${eventId} AND e.id=r.event_id AND e.organizer_id=${session.organizerId} AND r.status IN('PENDING_PAYMENT','CONFIRMED','WAITLISTED') AND NOT EXISTS(SELECT 1 FROM reservation_tickets rt WHERE rt.reservation_id=r.id AND rt.checked_in_at IS NOT NULL) RETURNING r.id`;
-  if (rows[0])
-    await sql`UPDATE reservation_seats SET released_at=NOW() WHERE reservation_id=${reservationId} AND released_at IS NULL`;
+  const result = await cancelReservationForOrganizer(sql, { eventId, reservationId, organizerId: session.organizerId, reason: text(formData, "reason").trim().slice(0, 500) });
+  if (!result.ok) return { error: result.message };
   revalidatePath("/admin");
   revalidatePath("/admin/reservations");
   revalidatePath("/admin/payments");
   revalidatePath("/admin/check-in");
   revalidatePath(`/dashboard/events/${eventId}/reservations`);
+  revalidatePath("/");
+  revalidatePath("/reserve");
+  revalidatePath("/lookup");
+  return { success: result.message };
+}
+
+export async function organizerCancelReservation(formData: FormData): Promise<void> {
+  await performOrganizerCancelReservation(formData);
+}
+
+export async function organizerCancelReservationAction(_: OrganizerReservationActionState, formData: FormData): Promise<OrganizerReservationActionState> {
+  return performOrganizerCancelReservation(formData);
+}
+
+export async function organizerRestoreReservation(_: OrganizerReservationActionState, formData: FormData): Promise<OrganizerReservationActionState> {
+  const session = await requireOrganizer();
+  const eventId = text(formData, "eventId");
+  const reservationId = text(formData, "reservationId");
+  const restoreStatus = text(formData, "restoreStatus");
+  if (restoreStatus !== "PENDING_PAYMENT" && restoreStatus !== "CONFIRMED") return { error: "복구 상태를 다시 선택해주세요." };
+  const sql = getSql();
+  const result = await restoreReservationForOrganizer(sql, {
+    eventId,
+    reservationId,
+    organizerId: session.organizerId,
+    restoreStatus,
+    paymentConfirmed: text(formData, "paymentConfirmed") === "on",
+    reason: text(formData, "reason").trim().slice(0, 500),
+  });
+  if (!result.ok) return { error: result.message };
+  if (restoreStatus === "CONFIRMED") {
+    try {
+      await sql`DELETE FROM reservation_tickets WHERE reservation_id=${reservationId} AND checked_in_at IS NULL`;
+      await sql`
+        INSERT INTO reservation_tickets(reservation_id,seat_id,ticket_number,qr_token)
+        SELECT r.id,
+          (SELECT rs.seat_id FROM reservation_seats rs WHERE rs.reservation_id=r.id AND rs.released_at IS NULL ORDER BY rs.created_at,rs.seat_id OFFSET (n.value-1) LIMIT 1),
+          n.value,encode(gen_random_bytes(32),'base64')
+        FROM reservations r CROSS JOIN LATERAL generate_series(1,r.quantity) n(value)
+        WHERE r.id=${reservationId} AND r.status='CONFIRMED'
+        ON CONFLICT(reservation_id,ticket_number) DO NOTHING
+      `;
+      const tickets = await sql`SELECT id,qr_token FROM reservation_tickets WHERE reservation_id=${reservationId} ORDER BY ticket_number`;
+      for (const ticket of tickets) {
+        try {
+          const image = await generateQrDataUrl(String(ticket.qr_token));
+          await sql`UPDATE reservation_tickets SET qr_image_data=${image},qr_generation_status='READY',qr_generation_error=NULL WHERE id=${ticket.id}`;
+        } catch (error) {
+          await sql`UPDATE reservation_tickets SET qr_generation_status='FAILED',qr_generation_error=${error instanceof Error ? error.message.slice(0,500) : "QR 생성 실패"} WHERE id=${ticket.id}`;
+        }
+      }
+    } catch (error) {
+      console.error("[reservation-lifecycle] restored QR activation failed", { code: typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown" });
+      return { error: "예매는 복구되었지만 QR 재발급에 실패했습니다. 관리자 화면에서 QR 재생성을 시도해주세요." };
+    }
+  } else {
+    await sql`DELETE FROM reservation_tickets WHERE reservation_id=${reservationId} AND checked_in_at IS NULL`;
+  }
+  revalidatePath("/admin");
+  revalidatePath("/admin/reservations");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/check-in");
+  revalidatePath(`/dashboard/events/${eventId}/reservations`);
+  revalidatePath("/");
+  revalidatePath("/reserve");
+  revalidatePath("/lookup");
+  return { success: result.message };
 }
 
 export async function convertWaitlistReservation(formData: FormData) {
@@ -628,11 +699,8 @@ export async function cancelReservation(
     return { error: "취소 마감 시간이 지났습니다." };
   if (!["PENDING_PAYMENT", "CONFIRMED"].includes(String(row.status)))
     return { error: "취소할 수 없는 예매 상태입니다." };
-  const sql = getSql();
-  await sql.transaction((tx) => [
-    tx`UPDATE reservations SET status='CANCELLED', cancellation_actor='AUDIENCE', cancelled_at=NOW(), cancelled_by_organizer=NULL, reservation_code=NULL, qr_token=NULL, qr_image_data=NULL, qr_generation_status='NOT_REQUESTED', qr_generation_error=NULL WHERE id=${row.id} AND status IN ('PENDING_PAYMENT','CONFIRMED')`,
-    tx`UPDATE reservation_seats SET released_at=NOW() WHERE reservation_id=${row.id} AND released_at IS NULL`,
-  ]);
+  const result = await cancelReservationForAudience(getSql(), String(row.id));
+  if (!result.ok) return { error: result.message };
   return {
     reservation: {
       id: String(row.id),

@@ -67,34 +67,38 @@ export async function checkInByQr(
     return { status: "error", message: "이 공연의 체크인 권한이 없습니다." };
 
   const checkedIn = await sql`
-    UPDATE reservation_tickets rt
-    SET checked_in_at=NOW()
-    FROM reservations r
-    WHERE rt.reservation_id=r.id AND r.event_id=${eventId} AND rt.qr_token=${qrToken}
-      AND r.status IN('CONFIRMED','CHECKED_IN') AND rt.checked_in_at IS NULL
-    RETURNING rt.reservation_id,rt.ticket_number,rt.seat_id,rt.checked_in_at
+    WITH locked AS (
+      SELECT rt.id,rt.reservation_id,rt.ticket_number,rt.seat_id,r.reserver_name,s.label seat_label
+      FROM reservation_tickets rt
+      JOIN reservations r ON r.id=rt.reservation_id
+      JOIN performance_sessions ps ON ps.id=r.session_id
+      LEFT JOIN seats s ON s.id=rt.seat_id
+      WHERE r.event_id=${eventId} AND rt.qr_token=${qrToken}
+        AND r.status IN('CONFIRMED','CHECKED_IN') AND rt.checked_in_at IS NULL
+      FOR UPDATE OF ps,r,rt
+    ), updated_ticket AS (
+      UPDATE reservation_tickets rt SET checked_in_at=NOW()
+      FROM locked l WHERE rt.id=l.id
+      RETURNING rt.id,rt.reservation_id,rt.ticket_number,rt.seat_id,rt.checked_in_at
+    ), updated_reservation AS (
+      UPDATE reservations r
+      SET status='CHECKED_IN',checked_in_at=u.checked_in_at
+      FROM updated_ticket u
+      WHERE r.id=u.reservation_id
+        AND NOT EXISTS(SELECT 1 FROM reservation_tickets rt2 WHERE rt2.reservation_id=r.id AND rt2.checked_in_at IS NULL AND rt2.id<>u.id)
+      RETURNING r.id
+    )
+    SELECT u.reservation_id,u.ticket_number,u.seat_id,u.checked_in_at,l.reserver_name,l.seat_label
+    FROM updated_ticket u JOIN locked l ON l.id=u.id
   `;
   if (checkedIn[0]) {
     const at = new Date(String(checkedIn[0].checked_in_at)).toISOString();
-    const reservationRows = await sql`
-      SELECT r.reserver_name,s.label seat_label
-      FROM reservations r
-      LEFT JOIN seats s ON s.id=${checkedIn[0].seat_id}::uuid
-      WHERE r.id=${checkedIn[0].reservation_id}
-    `;
-    await sql`
-      UPDATE reservations r SET status='CHECKED_IN',checked_in_at=${at}
-      WHERE r.id=${checkedIn[0].reservation_id} AND NOT EXISTS(
-        SELECT 1 FROM reservation_tickets rt
-        WHERE rt.reservation_id=r.id AND rt.checked_in_at IS NULL
-      )
-    `;
     revalidatePath(`/dashboard/events/${eventId}/check-in`);
     revalidatePath(`/dashboard/events/${eventId}/reservations`);
     revalidatePath("/dashboard");
     return {
       status: "success",
-      message: `${String(reservationRows[0].reserver_name)} · 티켓 ${Number(checkedIn[0].ticket_number)}${reservationRows[0].seat_label ? ` (${String(reservationRows[0].seat_label)})` : ""} 입장 완료`,
+      message: `${String(checkedIn[0].reserver_name)} · 티켓 ${Number(checkedIn[0].ticket_number)}${checkedIn[0].seat_label ? ` (${String(checkedIn[0].seat_label)})` : ""} 입장 완료`,
       checkedInAt: at,
     };
   }
