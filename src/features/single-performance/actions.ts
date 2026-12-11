@@ -7,6 +7,7 @@ import {
   updateLiveSession as saveLiveSession,
   updateLiveSettings as saveLiveSettings,
   updateSinglePerformanceDraft as saveSinglePerformanceDraft,
+  restoreLivePerformance as restoreLivePerformanceAction,
 } from "./live";
 import type { LiveBookingState, LiveLookupState } from "./action-types";
 
@@ -41,4 +42,8 @@ export async function updateLiveSession(formData: FormData) {
 
 export async function updateSinglePerformanceDraft(formData: FormData) {
   return saveSinglePerformanceDraft(formData);
+}
+
+export async function restoreLivePerformance() {
+  return restoreLivePerformanceAction();
 }

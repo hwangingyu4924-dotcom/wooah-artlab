@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireOrganizer } from "@/lib/auth/session";
 import { getSql } from "@/lib/db/client";
 import { env } from "@/lib/env";
-import { updateLiveSession, updateLiveSettings, updateSinglePerformanceDraft } from "@/features/single-performance/actions";
+import { restoreLivePerformance, updateLiveSession, updateLiveSettings, updateSinglePerformanceDraft } from "@/features/single-performance/actions";
 
 function formatSeoulDateTime(value: unknown) {
   if (!value) return "";
@@ -14,8 +14,21 @@ function formatSeoulDateTime(value: unknown) {
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requireOrganizer();
+  const query = await searchParams;
+  const message = typeof query.error === "string"
+    ? ({
+        "invalid-settings": "숫자 형식을 확인해주세요.",
+        "reservation-not-ready": "필수 운영 정보, 공연 상태, 마감 시간, 회차 상태를 확인한 뒤 예매 오픈을 다시 시도해주세요.",
+        "invalid-session": "회차 정원과 상태를 확인해주세요.",
+        "draft-not-found": "공연 초안을 찾을 수 없습니다.",
+        "session-draft-invalid": "공연 회차 초안이 올바르지 않습니다.",
+        "restore-unavailable": "취소된 공연을 복구할 수 없습니다. 현재 상태를 확인해주세요.",
+      }[query.error] ?? "저장하지 못했습니다. 입력값과 권한을 확인해주세요.")
+    : typeof query.restored === "string" ? "공연을 예정 상태로 복구했습니다. 예매 오픈은 비활성 상태입니다."
+    : typeof query.saved === "string" ? "설정을 저장했습니다."
+    : null;
   const sql = getSql();
   const rows = await sql`
     SELECT e.id,e.title,s.* FROM events e
@@ -91,14 +104,21 @@ export default async function AdminPage() {
   `;
   return (
     <main className="mx-auto max-w-5xl px-5 py-8">
+      {message ? <p className="mb-6 border border-[#b8ae9e] bg-[#fbf7f0] p-4 text-sm leading-6 text-[#5f5a54]" role="status">{message}</p> : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">운영 관리</h1><p className="mt-2 text-sm text-[#60687a]">《{String(event.title)}》</p></div>
+        <div><p className="ha-kicker">극단 우아 · WOOAH ART LAB #1</p><h1 className="ha-title mt-1 text-3xl">운영 관리</h1><p className="mt-2 text-sm text-[#60687a]">《{String(event.title)}》 · 공연 상태: {String(event.status)}</p></div>
         <div className="flex flex-wrap gap-2">
           <Link className="ha-button-secondary px-4 py-2 text-sm" href="/">관객 화면</Link>
           <Link className="ha-button-primary px-4 py-2 text-sm" href={`/dashboard/events/${String(event.id)}/reservations`}>예매자·입금 관리</Link>
           <Link className="ha-button-secondary px-4 py-2 text-sm" href={`/dashboard/events/${String(event.id)}/check-in`}>입장 처리</Link>
         </div>
       </div>
+
+      {String(event.status) === "CANCELLED" ? <section className="mt-6 border border-[#d81414] bg-[#fff8f5] p-5">
+        <p className="font-semibold text-[#d81414]">현재 공연은 취소 상태입니다.</p>
+        <p className="mt-2 text-sm leading-6 text-[#5f5a54]">복구해도 기존 예매·입금 기록은 변경하지 않으며, 예매 오픈은 비활성 상태로 유지됩니다.</p>
+        <form action={restoreLivePerformance} className="mt-4"><button className="ha-button-primary px-4 py-2 text-sm">공연을 예정 상태로 복구</button></form>
+      </section> : null}
 
       <section className="mt-8"><h2 className="ha-title text-xl">회차별 정원</h2><div className="mt-4 grid gap-3 sm:grid-cols-2">
         {sessions.map((item) => <form action={updateLiveSession} className="ha-card space-y-3 p-5" key={String(item.id)}>
@@ -126,7 +146,7 @@ export default async function AdminPage() {
         <label className="text-sm font-semibold sm:col-span-2">기획 의도 <span className="font-normal text-[#60687a]">(문단 사이 빈 줄)</span><textarea className="ha-input mt-1 min-h-32 w-full" defaultValue={Array.isArray(event.project_note) ? event.project_note.join("\n\n") : ""} name="projectNote" /></label>
         <label className="text-sm font-semibold sm:col-span-2">개인정보 보유 기간<input className="ha-input mt-1 w-full" defaultValue={event.privacy_retention_period ?? ""} name="privacyRetentionPeriod" /></label>
         <label className="text-sm font-semibold sm:col-span-2">취소 정책<textarea className="ha-input mt-1 min-h-24 w-full" defaultValue={event.cancellation_policy ?? ""} name="cancellationPolicy" /></label>
-        <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2"><input defaultChecked={Boolean(event.reservation_open)} name="reservationOpen" type="checkbox" /> 필수 정보가 모두 입력된 경우에만 예매 오픈</label>
+        <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2"><input defaultChecked={String(event.status) !== "CANCELLED" && Boolean(event.reservation_open)} disabled={String(event.status) === "CANCELLED"} name="reservationOpen" type="checkbox" /> 필수 정보가 모두 입력된 경우에만 예매 오픈</label>
         <button className="ha-button-primary px-5 py-3 sm:col-span-2">설정 저장</button>
       </form>
     </main>

@@ -16,6 +16,7 @@ import type { LiveBookingState, LiveLookupState } from "./action-types";
 
 export type LivePerformance = SinglePerformanceData & {
   eventId: string;
+  eventStatus: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "HIDDEN" | "CANCELLED";
   reservationOpen: boolean;
   reservationCloseAt: string | null;
   depositDeadlineAt: string | null;
@@ -38,6 +39,7 @@ export async function getLivePerformanceResult(): Promise<LivePerformanceResult>
     const sql = getSql();
     const eventRows = await sql`
       SELECT e.id,e.slug,e.title,e.description,e.poster_image_url,e.genre,
+        e.status,
         o.organization_name,s.bank_name,s.account_number,s.account_holder,
         s.ticket_price,s.max_tickets_per_person,s.reservation_open,
         s.reservation_close_at,s.deposit_deadline_at,s.cancellation_policy,
@@ -74,13 +76,16 @@ export async function getLivePerformanceResult(): Promise<LivePerformanceResult>
     );
     const reservationOpen = Boolean(
       event.reservation_open &&
+      ["SCHEDULED", "IN_PROGRESS"].includes(String(event.status)) &&
       hasRequiredSettings &&
+      sessions.some((session) => session.status === "OPEN" && session.capacity !== null) &&
       (!event.reservation_close_at || new Date(String(event.reservation_close_at)).getTime() > Date.now()),
     );
 
     return { status: "ready", performance: {
       id: String(event.id),
       eventId: String(event.id),
+      eventStatus: String(event.status) as LivePerformance["eventStatus"],
       slug: String(event.slug),
       title: String(event.title),
       subtitle: "1평의 세계 · 쉬운 실험극 · 단 하루의 창작 실험",
@@ -195,6 +200,9 @@ export async function createLiveReservation(
         WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG}
           AND e.status IN ('SCHEDULED','IN_PROGRESS')
           AND s.reservation_open=TRUE
+          AND s.bank_name IS NOT NULL AND btrim(s.bank_name) <> ''
+          AND s.account_number IS NOT NULL AND btrim(s.account_number) <> ''
+          AND s.account_holder IS NOT NULL AND btrim(s.account_holder) <> ''
           AND s.ticket_price IS NOT NULL AND s.max_tickets_per_person IS NOT NULL
           AND ${parsed.data.quantity} <= s.max_tickets_per_person
           AND ps.status='OPEN' AND ps.capacity IS NOT NULL
@@ -315,7 +323,31 @@ export async function updateLiveSettings(formData: FormData) {
     reservationClose: parseSeoulDateTime(formText(formData, "reservationClose")),
     reservationOpen: formText(formData, "reservationOpen") === "on",
   };
-  if ([values.ticketPrice, values.maxTickets].some((value) => value !== null && (!Number.isInteger(value) || value < 0))) return;
+  if ([values.ticketPrice, values.maxTickets, values.runtime].some((value) => value !== null && (!Number.isInteger(value) || value < 0))) {
+    redirect("/admin?error=invalid-settings" as never);
+  }
+  const eventState = (await sql`
+    SELECT e.status FROM events e
+    WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
+    LIMIT 1
+  `)[0];
+  const sessionStates = await sql`
+    SELECT status,capacity FROM performance_sessions ps
+    JOIN events e ON e.id=ps.event_id
+    WHERE e.slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG} AND e.organizer_id=${session.organizerId}
+  `;
+  const settingsReady = Boolean(
+    values.bankName && values.accountNumber && values.accountHolder &&
+    values.ticketPrice !== null && values.maxTickets !== null &&
+    sessionStates.length > 0 && sessionStates.every((item) => item.capacity !== null),
+  );
+  const canOpen = Boolean(
+    eventState && ["SCHEDULED", "IN_PROGRESS"].includes(String(eventState.status)) &&
+    settingsReady && sessionStates.some((item) => item.status === "OPEN" && item.capacity !== null) &&
+    (!values.reservationClose || new Date(values.reservationClose).getTime() > Date.now()),
+  );
+  const requestedReservationOpen = values.reservationOpen;
+  values.reservationOpen = requestedReservationOpen && canOpen;
   await sql`
     INSERT INTO single_performance_settings(event_id,bank_name,account_number,account_holder,ticket_price,max_tickets_per_person,reservation_open,reservation_close_at,deposit_deadline_at,cancellation_policy,venue,runtime_minutes,inquiry_contact,synopsis,project_note,privacy_retention_period)
     SELECT e.id,${values.bankName},${values.accountNumber},${values.accountHolder},${values.ticketPrice},${values.maxTickets},${values.reservationOpen},${values.reservationClose || null},${values.depositDeadline || null},${values.cancellationPolicy},${values.venue},${values.runtime},${values.inquiryContact},${values.synopsis},${values.projectNote},${values.privacyRetentionPeriod}
@@ -327,6 +359,8 @@ export async function updateLiveSettings(formData: FormData) {
   revalidatePath("/lookup");
   revalidatePath("/complete");
   revalidatePath("/admin");
+  if (requestedReservationOpen && !canOpen) redirect("/admin?error=reservation-not-ready" as never);
+  redirect("/admin?saved=1" as never);
 }
 
 function parseParagraphs(value: string) {
@@ -349,7 +383,7 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
   const runtime = parseOptionalInteger(formText(formData, "runtime"), 1);
   const capacities = [1, 2].map((number) => parseOptionalInteger(formText(formData, `capacity${number}`), 1));
   const invalidNumber = [ticketPrice, maxTickets, runtime, ...capacities].some((value) => value === undefined);
-  if (invalidNumber) return;
+  if (invalidNumber) redirect("/admin?error=invalid-settings" as never);
 
   const values = {
     venue: formText(formData, "venue").trim() || null,
@@ -377,12 +411,12 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
     LIMIT 1
   `;
   const draft = rows[0];
-  if (!draft) return;
+  if (!draft) redirect("/admin?error=draft-not-found" as never);
   const draftSessions = await sql`
     SELECT id,session_number,capacity,status FROM single_performance_draft_sessions
     WHERE draft_id=${draftId} ORDER BY session_number
   `;
-  if (draftSessions.length !== 2) return;
+  if (draftSessions.length !== 2) redirect("/admin?error=session-draft-invalid" as never);
 
   const hasPromotionValues = Boolean(
     values.venue && values.ticketPrice !== null && values.maxTickets !== null &&
@@ -437,15 +471,44 @@ export async function updateSinglePerformanceDraft(formData: FormData) {
   revalidatePath("/lookup");
   revalidatePath("/complete");
   revalidatePath("/admin");
+  redirect("/admin?saved=1" as never);
 }
 
 export async function updateLiveSession(formData: FormData) {
   const session = await requireOrganizer();
   const capacity = optionalNumber(formText(formData, "capacity"));
   const status = formText(formData, "status");
-  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) return;
-  if (!["OPEN", "CLOSED", "CANCELLED"].includes(status)) return;
+  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) redirect("/admin?error=invalid-session" as never);
+  if (!["OPEN", "CLOSED", "CANCELLED"].includes(status)) redirect("/admin?error=invalid-session" as never);
   const sql = getSql();
   await sql`UPDATE performance_sessions ps SET capacity=${capacity},status=${status} FROM events e WHERE ps.id=${formText(formData, "sessionId")} AND e.id=ps.event_id AND e.organizer_id=${session.organizerId}`;
   revalidatePath("/"); revalidatePath("/reserve"); revalidatePath("/lookup"); revalidatePath("/complete"); revalidatePath("/admin");
+  redirect("/admin?saved=1" as never);
+}
+
+export async function restoreLivePerformance() {
+  const session = await requireOrganizer();
+  const sql = getSql();
+  const restored = await sql`
+    WITH restored_event AS (
+      UPDATE events SET status='SCHEDULED',updated_at=NOW()
+      WHERE slug=${env.SINGLE_PERFORMANCE_EVENT_SLUG}
+        AND organizer_id=${session.organizerId}
+        AND status='CANCELLED'
+      RETURNING id
+    )
+    ,updated_settings AS (
+      UPDATE single_performance_settings s SET reservation_open=FALSE,updated_at=NOW()
+      FROM restored_event e WHERE s.event_id=e.id
+      RETURNING s.event_id
+    )
+    SELECT id FROM restored_event
+  `;
+  if (!restored.length) redirect("/admin?error=restore-unavailable" as never);
+  revalidatePath("/");
+  revalidatePath("/reserve");
+  revalidatePath("/lookup");
+  revalidatePath("/complete");
+  revalidatePath("/admin");
+  redirect("/admin?restored=1" as never);
 }
