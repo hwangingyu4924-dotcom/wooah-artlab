@@ -239,6 +239,10 @@ export async function createLiveReservation(
   revalidatePath("/reserve");
   revalidatePath("/lookup");
   revalidatePath("/complete");
+  revalidatePath("/admin");
+  revalidatePath("/admin/reservations");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/check-in");
   redirect(`/complete?id=${encodeURIComponent(reservationId)}` as never);
 }
 
@@ -306,6 +310,10 @@ export async function cancelLiveReservation(_: LiveLookupState, formData: FormDa
     revalidatePath("/reserve");
     revalidatePath("/lookup");
     revalidatePath("/complete");
+    revalidatePath("/admin");
+    revalidatePath("/admin/reservations");
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin/check-in");
     return { cancelled: true };
   }
   return { error: "예매를 취소하지 못했습니다." };
