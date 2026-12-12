@@ -24,6 +24,10 @@ export type AdminExportReservation = {
   checkedInAt: string | null;
   checkedInCount: number;
   note: string;
+  cancelledAt?: string | null;
+  cancellationActor?: string | null;
+  cancellationProcessor?: string | null;
+  cancellationReason?: string | null;
 };
 
 export type AdminExportData = {
@@ -358,5 +362,40 @@ export async function buildAdminWorkbook(data: AdminExportData, filteredRows: Ad
     addCheckInSheet(workbook, data, session, filteredRows.filter((row) => row.sessionNumber === session.sessionNumber));
   }
 
+  return workbook.xlsx.writeBuffer();
+}
+
+export async function buildAdminCancellationWorkbook(data: AdminExportData, rows: AdminExportReservation[]) {
+  const workbook: Workbook = new ExcelJS.Workbook();
+  workbook.creator = "극단 우아 관리자";
+  workbook.created = new Date();
+  workbook.modified = new Date();
+  const sheet = workbook.addWorksheet("취소 내역");
+  const lastColumn = "J";
+  addDocumentHeader(sheet, data, "취소 내역", allSessionTimes(data), lastColumn, "환불 완료 금액을 의미하지 않음");
+  setColumnWidths(sheet, [
+    { key: "createdAt", width: 18 }, { key: "session", width: 18 }, { key: "name", width: 17 }, { key: "phone", width: 17 },
+    { key: "depositor", width: 17 }, { key: "quantity", width: 9 }, { key: "amount", width: 14 }, { key: "cancelledAt", width: 18 },
+    { key: "actor", width: 14 }, { key: "note", width: 26 },
+  ]);
+  addTableHeader(sheet, ["최초 신청일", "공연 회차", "예매자명", "연락처", "입금자명", "매수", "기존 예매 금액", "취소 처리 시각", "처리 주체", "비고"]);
+  const orderedRows = [...rows].sort((a, b) => (a.cancelledAt ?? "").localeCompare(b.cancelledAt ?? ""));
+  if (!orderedRows.length) addEmptyNotice(sheet, lastColumn);
+  orderedRows.forEach((item) => {
+    const actor = item.cancellationActor === "ORGANIZER" ? `관리자${item.cancellationProcessor ? ` · ${item.cancellationProcessor}` : ""}` : item.cancellationActor === "AUDIENCE" ? "관객" : "";
+    const row = sheet.addRow([formatDate(item.createdAt), text(item.sessionLabel), text(item.reserverName), text(item.reserverPhone), text(item.depositorName), item.quantity, item.totalPrice, formatDate(item.cancelledAt ?? null), actor, text(item.cancellationReason ?? item.note)]);
+    row.getCell(4).numFmt = "@";
+    row.getCell(6).numFmt = "0";
+    row.getCell(7).numFmt = "#,##0";
+    row.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
+    row.getCell(6).alignment = { horizontal: "center", vertical: "middle" };
+    row.height = 23;
+  });
+  const total = sheet.addRow([`취소 합계 (${orderedRows.length}건)`, "", "", "", "", people(orderedRows), amount(orderedRows), "", "", "원래 예매 금액 기준"]);
+  total.font = { name: "맑은 고딕", size: 10, bold: true };
+  total.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F3F3" } };
+  total.getCell(6).numFmt = "0";
+  total.getCell(7).numFmt = "#,##0";
+  styleSheet(sheet, sheet.rowCount, lastColumn);
   return workbook.xlsx.writeBuffer();
 }
